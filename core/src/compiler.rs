@@ -297,6 +297,7 @@ pub fn compile_source_with_inputs(
     inputs: &CompileInputs,
     resources: &ExternalModelResources,
 ) -> CompileReport {
+    let source = crate::parser::strip_bom(source);
     let mut report = CompileReport::empty();
     if let Err(diagnostic) = crate::compile_inputs::validate_inputs(inputs) {
         report.diagnostics.push(*diagnostic);

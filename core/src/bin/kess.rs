@@ -480,6 +480,14 @@ struct TestCommand {
     /// Write a Markdown performance report (checks, limits, simulated values)
     #[arg(long)]
     report: Option<PathBuf>,
+
+    /// Also evaluate a measurement expression (e.g. value(V(U1_E3))); reported, never graded
+    #[arg(long = "measure")]
+    measures: Vec<String>,
+
+    /// Display name for a design read from stdin (used in reports)
+    #[arg(long, hide = true)]
+    source_name: Option<String>,
 }
 
 /// Where and how `kess test --report` writes its Markdown report.
@@ -1318,7 +1326,9 @@ fn run(cli: Cli) -> i32 {
                 path: path.clone(),
                 source_path: source_path.to_path_buf(),
                 force: test.output.force,
-                design: if source_is_stdin {
+                design: if let Some(name) = &test.source_name {
+                    name.clone()
+                } else if source_is_stdin {
                     "stdin".to_string()
                 } else {
                     file_name(source_path)
@@ -1330,6 +1340,10 @@ fn run(cli: Cli) -> i32 {
         _ => None,
     };
 
+    let measures = match &cli.command {
+        Commands::Test(test) => test.measures.clone(),
+        _ => Vec::new(),
+    };
     run_assertions(
         &cli.format,
         command,
@@ -1340,6 +1354,7 @@ fn run(cli: Cli) -> i32 {
         &external_resources,
         requirements,
         report_request,
+        &measures,
     )
 }
 
@@ -1416,13 +1431,15 @@ fn command_name(command: &Commands) -> &'static str {
 }
 
 pub(crate) fn read_source(source_path: &Path) -> io::Result<String> {
-    if source_path == Path::new("-") {
+    let source = if source_path == Path::new("-") {
         let mut source = String::new();
         io::stdin().read_to_string(&mut source)?;
-        Ok(source)
+        source
     } else {
-        fs::read_to_string(source_path)
-    }
+        fs::read_to_string(source_path)?
+    };
+    // A UTF-8 byte-order mark (common from Windows editors) is not source text.
+    Ok(kessetsu_core::parser::strip_bom(&source).to_string())
 }
 
 /// Resolves `--input auto`: SPICE file extensions, or stdin/unknown text containing a line
@@ -2540,7 +2557,23 @@ fn run_assertions(
     external_resources: &ExternalModelResources,
     requirements: Option<JsonRequirements>,
     report_request: Option<ReportRequest>,
+    measures: &[String],
 ) -> i32 {
+    let mut parsed_measures = Vec::with_capacity(measures.len());
+    for expr in measures {
+        match parse_measure_expression(expr) {
+            Ok(parsed) => parsed_measures.push(parsed),
+            Err(message) => {
+                report
+                    .diagnostics
+                    .push(diagnostic("KES-X019", DiagnosticStage::Parse, message));
+                emit(
+                    format, command, includes, "error", report, spice_file, None, None,
+                );
+                return 2;
+            }
+        }
+    }
     if *format == Format::Human
         && let Some(requirements) = &requirements
     {
@@ -2589,7 +2622,7 @@ fn run_assertions(
         println!("[INFO] Running tests and assertions...");
     }
 
-    let simulation = match run_simulation(&report, spice, external_resources) {
+    let mut simulation = match run_simulation(&report, spice, external_resources) {
         Ok(simulation) => simulation,
         Err(error) => {
             report.diagnostics.push(diagnostic(
@@ -2645,7 +2678,30 @@ fn run_assertions(
         .expect("successful compile report must preserve typed IR");
     let assertion_report = kessetsu_core::sim_result::evaluate_assertions(circuit, &simulation);
     let all_passed = assertion_report.all_passed();
+    // Extra measurements are diagnostic evidence for the designer: a failed
+    // one is a warning and never changes the graded outcome.
+    let mut evaluated_measures = Vec::with_capacity(parsed_measures.len());
+    for (key, assertion) in &parsed_measures {
+        match evaluate_assertion_metric(assertion, circuit, &simulation) {
+            Ok(value) => {
+                simulation.measurements.insert(key.clone(), value);
+                evaluated_measures.push((key.clone(), value));
+            }
+            Err(message) => report.diagnostics.push(Diagnostic {
+                severity: DiagnosticSeverity::Warning,
+                ..diagnostic(
+                    "KES-S003",
+                    DiagnosticStage::Simulation,
+                    format!("--measure '{key}' failed: {message}"),
+                )
+            }),
+        }
+    }
+    populate_op_measurements(circuit, &mut simulation);
     if *format == Format::Human {
+        for (key, value) in &evaluated_measures {
+            println!("[MEASURE] {key} = {value}");
+        }
         for result in &assertion_report.assertions {
             print_assertion_result(result);
         }

@@ -33,6 +33,7 @@ pub use types::{
 };
 
 pub fn import_spice(source: &str) -> SpiceImportReport {
+    let source = crate::parser::strip_bom(source);
     let mut report = SpiceImportReport {
         schema_version: SPICE_IMPORT_SCHEMA_VERSION.into(),
         dialect: "ngspice-compatible-subset-v1".into(),

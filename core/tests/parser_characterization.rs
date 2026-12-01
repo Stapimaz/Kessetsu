@@ -89,9 +89,12 @@ fn empty_and_comment_only_sources_are_valid_empty_programs() {
 }
 
 #[test]
-fn utf8_bom_is_explicitly_rejected_until_normalized_by_the_frontend() {
-    let source = "\u{feff}resistor R1 1k\n";
-    assert!(parse_program(source).is_err());
+fn leading_utf8_bom_is_ignored_but_an_inner_one_is_not_source() {
+    // No frontend normalized the BOM that Windows tools write, so agents and
+    // students hit a bare "expected program" error. Only a leading BOM is
+    // stripped; anywhere else it remains invalid source text.
+    assert!(parse_program("\u{feff}resistor R1 1k\n").is_ok());
+    assert!(parse_program("resistor R1 1k\n\u{feff}resistor R2 1k\n").is_err());
 }
 
 #[test]

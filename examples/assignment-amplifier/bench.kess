@@ -97,6 +97,9 @@ connect U3.gnd to GND
 connect RL3.p1 to OUT3
 connect RL3.p2 to GND
 
+// The operating point lists every node voltage and branch current, including
+// those inside the amplifier (prefixed U1_), so offset and idle current are visible.
+simulate op
 simulate ac dec 20 1Hz 1MHz
 simulate tran 2us 20ms
 

@@ -205,6 +205,11 @@ fn tool_definitions() -> Vec<Value> {
                 "overwrite": {
                     "type": "boolean",
                     "description": "Allow replacing an existing report_path."
+                },
+                "measure": {
+                    "type": "array",
+                    "items": { "type": "string" },
+                    "description": "Extra measurement expressions reported alongside the checks but never graded, e.g. ['value(V(OUT))', 'value(I(U1_RE1))'] for operating-point values inside a bench DUT (instance-local names are prefixed, e.g. U1_). Operating-point node voltages and currents are listed automatically when the bench runs 'simulate op'."
                 }
             }),
             &[],
@@ -778,6 +783,21 @@ fn test_command(arguments: &Value) -> Result<CliOutput, String> {
         if arguments.get("overwrite").and_then(Value::as_bool) == Some(true) {
             extra.push("--force".to_string());
         }
+    }
+    if let Some(measures) = arguments.get("measure").and_then(Value::as_array) {
+        for measure in measures.iter().filter_map(Value::as_str) {
+            extra.push("--measure".to_string());
+            extra.push(measure.to_string());
+        }
+    }
+    if let Some(name) = arguments
+        .get("path")
+        .and_then(Value::as_str)
+        .and_then(|path| Path::new(path).file_name())
+        .and_then(|name| name.to_str())
+    {
+        extra.push("--source-name".to_string());
+        extra.push(name.to_string());
     }
     let (mut source, input) = circuit_source(arguments)?;
     let looks_like_spice = input == "spice"

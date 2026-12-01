@@ -111,20 +111,23 @@ simulate ac dec 40 10Hz 100kHz   // also: op | tran 10us 5ms | dc VIN 0V 5V 100m
 
 - Components and pins: `resistor|capacitor|inductor` (`p1`,`p2`),
   `diode D1 1N4148` (`p1`,`p2` or aliases `anode`/`a`, `cathode`/`k`; built-ins include `1N4148`, `1N4007`, `1N5819`, `LED_RED`, `LED_GREEN`, `LED_BLUE`, `LED_WHITE`, `1N4733A`, `BZX84C3V3`, `BZX84C5V1`, `BZX84C12`),
-  `transistor Q1 npn 2N3904` (`c`,`b`,`e`; built-ins include `2N3904`, `2N3906`, `2N2222`, `BC547`, `BC557`),
+  `transistor Q1 npn 2N3904` (`c`,`b`,`e`; built-ins include `2N3904`, `2N3906`, `2N2222`, `BC547`, `BC557`, `BC337`, `BD139`, `BD140`, `TIP31C`, `TIP32C`),
   `jfet J1 2N5457` (`d`,`g`,`s`; built-ins `2N5457`, `J201`, `2N5460`),
   `mosfet M1 IRF540` (`d`,`g`,`s`, optional `b`; built-ins include `IRF540`, `IRF9540`, `2N7000`, `BSS84`),
   `switch S1 [model]` (`p1`,`p2`,`ctrl_p`,`ctrl_n`),
   `opamp U1 [KESSETSU_OPAMP_V1|KESSETSU_OPAMP_V2|LM358|TL072]` (`in_p`,`in_n`,`vcc`,`vee`,`out`),
   `vcvs E1 2.0` / `vccs G1 10mS` / `ccvs H1 1k` / `cccs F1 50.0` (`p_out`,`n_out`,`ctrl_p`,`ctrl_n`),
-  `source` / `current_source` (`plus`,`minus`).
+  `source` / `current_source` (`plus`,`minus`; a `current_source` drives its current out of `minus` into the circuit and back into `plus`, as in SPICE).
 - `net GND` is always SPICE node `0`. Name every net you will measure.
 - Initial conditions: `initial V(OUT) = 2.5V` (or `{v_init}`, emits SPICE `.ic` before `.control`).
 - Parameters: `param fc: Hz = 1kHz`, then `capacitor C1 {1 / (2 * pi * 1k * fc)}`.
 - Reusable blocks: `module LowPass(input,output,gnd) { ... }` and `use LowPass F1(fc=2kHz)`.
 - Custom device models: `model diode D1 version=1.0.0 license=MIT Is=2n Rs=0.5 N=1.75`.
 
-The [language reference](../reference/language.md) is authoritative.
+The [language reference](../reference/language.md) is authoritative. `kess capabilities --format json`
+(MCP `kessetsu_capabilities`) lists every built-in model under `language.builtin_models` with its
+component keyword, polarity, provenance and exact `.model` card, so you can read `BF`, `IS` or `IKF`
+before biasing a stage.
 
 ## Requirements (`.kessreq`)
 
@@ -161,7 +164,10 @@ Over MCP, pass `bench` (text) or `bench_path` to `kessetsu_test` together with t
 Inside the module, ideal sources, ideal controlled sources, models the design declares itself,
 precharged internal nodes and non-positive passives are rejected (`KES-B002`) unless the bench
 allows them. Read the bench to learn the required ports; a missing port fails with `KES-B001`
-and lists the module's interface. See the [CLI reference](../reference/cli.md#human-owned-benches---bench).
+and lists the module's interface. Checks only grade the bench's assertions; to see inside your
+module, pass `measure` (CLI `--measure`), for example `value(I(U1_RE1))`, or rely on the automatic
+operating-point listing when the bench runs `simulate op` (module-local names carry the instance
+prefix, such as `U1_`). Extra measurements are reported, never graded. See the [CLI reference](../reference/cli.md#human-owned-benches---bench).
 
 ## Using SPICE you already have
 

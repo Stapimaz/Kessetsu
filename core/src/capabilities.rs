@@ -66,6 +66,57 @@ pub struct LanguageCapability {
     pub measurement_metrics: Vec<String>,
     pub source_waveforms: Vec<String>,
     pub references: BTreeMap<String, String>,
+    /// Built-in device models and macromodels usable without a model file.
+    #[serde(default)]
+    pub builtin_models: Vec<BuiltinModelDescriptor>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct BuiltinModelDescriptor {
+    pub name: String,
+    /// The `.kess` component keyword that uses it, e.g. `transistor`.
+    pub component: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub polarity: Option<String>,
+    pub source: String,
+    pub license: String,
+    pub version: String,
+    /// The exact `.model` card, or the first line of a subcircuit.
+    pub card: String,
+}
+
+fn builtin_model_descriptors() -> Vec<BuiltinModelDescriptor> {
+    use crate::ir::{BJTPolarity, ComponentKind, FETPolarity, JFETPolarity, ModelDefinition};
+    crate::models::builtin_model_catalog()
+        .into_iter()
+        .map(|model| {
+            let polarity = match model.kind {
+                ComponentKind::BJT(BJTPolarity::NPN) => Some("npn"),
+                ComponentKind::BJT(BJTPolarity::PNP) => Some("pnp"),
+                ComponentKind::MOSFET(FETPolarity::NMOS) => Some("nmos"),
+                ComponentKind::MOSFET(FETPolarity::PMOS) => Some("pmos"),
+                ComponentKind::JFET(JFETPolarity::NJF) => Some("njf"),
+                ComponentKind::JFET(JFETPolarity::PJF) => Some("pjf"),
+                _ => None,
+            };
+            let card = match &model.definition {
+                ModelDefinition::Device { directive } => directive.clone(),
+                ModelDefinition::Subcircuit { directive, .. } => {
+                    directive.lines().next().unwrap_or_default().to_string()
+                }
+                ModelDefinition::ExternalSubcircuit { metadata } => metadata.entry.clone(),
+            };
+            BuiltinModelDescriptor {
+                name: model.name,
+                component: crate::component::source_keyword(&model.kind).to_string(),
+                polarity: polarity.map(str::to_string),
+                source: model.provenance.source,
+                license: model.provenance.license,
+                version: model.provenance.version,
+                card,
+            }
+        })
+        .collect()
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
@@ -230,6 +281,7 @@ pub fn capability_manifest(cli_schema_version: &str) -> CapabilityManifest {
                     "https://kessetsu.com/docs/reference/supported-domain/".into(),
                 ),
             ]),
+            builtin_models: builtin_model_descriptors(),
         },
         exports: export_capabilities(),
         limits: CapabilityLimits {
