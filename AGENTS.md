@@ -11,7 +11,7 @@ You are an AI agent assigned to Kessetsu, or continuing an earlier session. Kess
 ## Non-negotiable rules
 
 1. **SPICE node naming:** keep the node-naming algorithm in `graph.rs` deterministic. User-named nets take precedence over automatic names according to the canonical rules; ambiguities produce diagnostics.
-2. **Orientation and routing:** the layout engine in `layout.rs` is orientation-aware. When adding a component, follow the shared component catalog in `core/src/component.rs`, including pin coordinates and signal/through metadata.
+2. **Orientation and routing:** the canonical schematic engine is `schematic.rs` (Schematic IR `kessetsu.schematic.v3`, orientation-aware placement and routing); `layout.rs` is only a legacy characterization baseline. When adding a component, follow the shared component catalog in `core/src/component.rs`, including pin sides, coordinates and signal/through metadata.
 3. **IR is the single source of truth:** every backend (SPICE, layout, ERC, JSON) consumes Circuit IR from `ir.rs`. Never generate backend output directly from the AST.
 4. **ERC, not DRC:** schematic-level checks are called **ERC** (Electrical Rules Check) and belong in `erc.rs`.
 5. **Proportionate verification:** select checks according to the changed behavior and risk. Documentation-only or deployment-setting changes need focused validation, not the entire test suite or a wait for remote CI. Run `powershell -ExecutionPolicy Bypass -File scripts/verify.ps1` from the repository root for substantial cross-cutting changes and release candidates; reuse green evidence when the verified source is unchanged. Use `-SkipNpmInstall` only when appropriate during iteration; a required final canonical run uses the full command. Record exactly what was checked, without implying unrun tests passed.
@@ -19,17 +19,15 @@ You are an AI agent assigned to Kessetsu, or continuing an earlier session. Kess
 
 ## Multi-agent delegation workflow
 
-When working in Antigravity with subagent and swarm tools available, operate under a **Lead (Argon High) + Worker (Hydrogen High)** model to keep architectural decisions centralized while delegating execution and research work to the high-throughput worker tier:
+Any capable agent may act as lead; workers are optional and tool-dependent.
 
-1. **Lead / Coordinator agent (`Gemini 4 Argon High`):** The primary conversation agent acts as the lead engineer and coordinator. It owns task planning, architecture, cross-cutting design decisions, complex debugging, multi-component integration, code review of worker output, and final sign-off. Conserve lead turns by delegating broad file exploration, implementation, test authoring, and verification runs to workers whenever practical.
-2. **Worker agents (`Gemini 4 Hydrogen High`):**
-   - **Native Swarm (`swarm` tool — preferred for multi-part, parallel, or iterative work):** Explicitly pass `model: "gemini-4-hydrogen-high"` on `swarm{action: "add", ...}` so every worker runs on **Gemini 4 Hydrogen (High)**. Use `workspace: "share"` when multiple authors edit or build concurrently, and add a `gemini-4-hydrogen-high` verifier worker when parallel changes benefit from independent review and test execution.
-   - **Single Subagents (`invoke_subagent` tool — for single bounded background tasks):** Override the default `Model: "inherit"` parameter and pass `Model: "flash"` (`TypeName: "research"` for read-only codebase exploration; `TypeName: "self"` for focused implementation, tests, or documentation updates).
-3. **Delegation guardrails:**
-   - **No trivial delegation:** Do not spawn workers for tiny one-file edits, quick lookups, or trivial fixes that are faster to execute directly in a single turn.
-   - **Parallelize independent work safely:** Assign strictly disjoint file scopes (or `workspace: "share"` in a swarm) so parallel workers never edit the same files concurrently or make competing architectural decisions.
-   - **Mandatory lead review:** Always inspect and review worker diffs, test results, and outputs before treating any delegated subtask as complete.
-   - **Lead owns final sign-off:** Keep final release/architecture decisions and canonical verification approval with the lead Argon agent.
+1. **Lead agent (the primary conversation agent):** owns planning, architecture, cross-cutting design decisions, complex debugging, integration, review of every worker output, canonical verification and final sign-off.
+2. **Workers (when the environment provides them):** native subagents, or Gemini models through the Antigravity `agy` CLI (`agy --print "<task>" --model <model-id>`; `agy models` lists IDs). Use workers for bounded research, implementation, test authoring, independent review, or as a fresh-context "newcomer" that must succeed from public docs alone. Headless `agy` auto-denies tool permissions that are not allowed in its settings, so a read-only reviewer should receive the needed context in its prompt.
+3. **Guardrails:**
+   - **No trivial delegation:** do not spawn workers for tiny edits or quick lookups.
+   - **Disjoint scopes:** parallel workers never edit the same files or make competing architectural decisions.
+   - **Mandatory lead review:** inspect worker diffs, test results and claims before treating delegated work as complete.
+   - **Privacy:** never pass the private plan, its path or personal data to a worker unless the owner approved that use.
 
 ## Work tracking
 
