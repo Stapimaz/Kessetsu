@@ -80,7 +80,7 @@ export function CircuitDetailsDialog({ open, spice, models, diagnostics, onClose
                   ) : hasMismatchError ? (
                     <span className="model-status-badge is-error">File selected · Verification failed</span>
                   ) : (
-                    <span className="model-status-badge is-valid">File selected · Verified</span>
+                    <span className="model-status-badge is-valid">File selected · hash matches</span>
                   )}
                 </div>
                 <span className="model-simulator-note">

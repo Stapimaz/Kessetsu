@@ -8,7 +8,7 @@ test('opens the landing page, enters Web Hub, initializes WASM and compiles the 
   page.on('pageerror', (error) => pageErrors.push(error.stack ?? error.message));
 
   await page.goto('/');
-  await expect(page.getByRole('heading', { name: 'Circuit engineering you can execute.' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Know whether your circuit meets the spec.' })).toBeVisible();
   await expect(page.locator('html')).toHaveAttribute('lang', 'en');
   const landingWordmark = page.locator('.landing-header').getByTestId('brand-wordmark');
   await expect(landingWordmark).toHaveText('kessetsu');
@@ -37,7 +37,7 @@ test('opens the landing page, enters Web Hub, initializes WASM and compiles the 
   // Chromium's platform font rasterizer can move the measured glyph midpoint by a subpixel.
   expect(nodeAlignmentError).toBeLessThanOrEqual(0.5);
   expect(await page.locator('.landing-hero .eyebrow').evaluate((element) => (element as HTMLElement).innerText))
-    .toBe('SPICE SIMULATION · AUTO-SCHEMATIC · AI AGENT VERIFICATION');
+    .toBe('ANALOG CIRCUIT VERIFICATION');
   expect(await page.locator('.hero-console pre').evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
   await expect(page.getByText('First-release scope:')).toHaveCount(0);
   await expect(page.locator('.preview-generated-schematic [data-component="VIN"].reference')).toBeVisible();
@@ -85,11 +85,11 @@ test('keeps the landing page readable and actionable on mobile', async ({ page }
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('/');
 
-  await expect(page.getByRole('heading', { name: 'Circuit engineering you can execute.' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Know whether your circuit meets the spec.' })).toBeVisible();
   await expect(page.locator('html')).toHaveAttribute('lang', 'en');
   await expect(page.locator('.landing-header').getByRole('link', { name: /Open Web Hub/ })).toBeVisible();
-  await expect(page.getByRole('heading', { name: 'Give your agent requirements, not blind trust.' })).toBeVisible();
-  await expect(page.getByRole('heading', { name: 'The complete workflow, in your browser.' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Same engine, whether it is homework or a product.' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Or open the editor in your browser.' })).toBeVisible();
   expect(await page.locator('.hero-console pre').evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
   if (process.env.KESSETSU_E2E_SCREENSHOTS) {
     await page.screenshot({ path: 'test-results/landing-mobile.png', fullPage: true });

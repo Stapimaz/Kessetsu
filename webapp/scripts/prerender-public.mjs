@@ -60,8 +60,8 @@ function page(title, description, route, body, { scripts = true, extraCss = '' }
 }
 
 writeFileSync(resolve(dist, 'index.html'), page(
-  'Kessetsu — Circuit simulation, verification and schematics',
-  'Free circuit simulation and automatic schematics in your browser, plus an AI-agent CLI. Verify SPICE requirements and export to KiCad, LTspice, SVG, PNG or PDF.',
+  'Kessetsu — Check whether a circuit meets its spec',
+  'Simulate a circuit with Ngspice and check gain, bandwidth, power and distortion as PASS or FAIL. Works in your browser, from the terminal, or with your AI agent through MCP. Export to KiCad and LTspice.',
   '', `${surfaces.landing()}<noscript><p class="public-noscript">The interactive Web Hub requires JavaScript. You can still read the <a href="${base}docs/">documentation</a> or <a href="${base}install/">install the local CLI</a>.</p></noscript>`,
 ));
 const installCss = readdirSync(resolve(dist, 'assets')).find((file) => /^InstallPage-.*\.css$/.test(file));
