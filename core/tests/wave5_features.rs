@@ -149,11 +149,16 @@ net in
 net out
 net gnd
 source V1 1V
+// Source resistance keeps the DC operating point defined (no V1-L1 loop).
+resistor RS 10
+net drive
 inductor L1 1m
 inductor L2 4m
 couple K1 L1 L2 0.99
 resistor RL 1k
-connect V1.plus to in
+connect V1.plus to drive
+connect RS.p1 to drive
+connect RS.p2 to in
 connect V1.minus to gnd
 connect L1.p1 to in
 connect L1.p2 to gnd
@@ -195,13 +200,18 @@ net out1
 net out2
 net gnd
 source V1 1V
+// Source resistance keeps the DC operating point defined (no V1-L1 loop).
+resistor RS 10
+net drive
 inductor L1 1m
 inductor L2 2m
 inductor L3 4m
 couple K1 L1 L2 L3 0.98
 resistor R1 1k
 resistor R2 1k
-connect V1.plus to in
+connect V1.plus to drive
+connect RS.p1 to drive
+connect RS.p2 to in
 connect V1.minus to gnd
 connect L1.p1 to in
 connect L1.p2 to gnd

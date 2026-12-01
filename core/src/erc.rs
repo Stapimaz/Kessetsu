@@ -1,8 +1,8 @@
 use crate::component::{component_definition, is_valid_pin};
-use crate::graph::NetlistGraph;
+use crate::graph::{NetId, NetlistGraph};
 use crate::ir::*;
 use serde::{Deserialize, Serialize};
-use std::collections::HashSet;
+use std::collections::{BTreeMap, HashMap, HashSet, VecDeque};
 
 #[derive(Debug, PartialEq, Serialize, Deserialize)]
 pub enum Severity {
@@ -270,7 +270,7 @@ pub fn check_rules(circuit: &CircuitIR, graph: &NetlistGraph) -> Vec<ErcDiagnost
     for ic in &circuit.initial_conditions {
         if !ic.voltage.is_finite() {
             errors.push(ErcDiagnostic {
-                code: "KES-C001".to_string(),
+                code: "KES-E015".to_string(),
                 severity: Severity::Error,
                 message: format!(
                     "Initial condition voltage for net '{}' must be finite.",
@@ -282,7 +282,7 @@ pub fn check_rules(circuit: &CircuitIR, graph: &NetlistGraph) -> Vec<ErcDiagnost
         }
         if ic.net == "0" || ic.net.eq_ignore_ascii_case("gnd") {
             errors.push(ErcDiagnostic {
-                code: "KES-C001".to_string(),
+                code: "KES-E015".to_string(),
                 severity: Severity::Error,
                 message: format!("Cannot set initial condition on ground net '{}'.", ic.net),
                 component: None,
@@ -293,7 +293,7 @@ pub fn check_rules(circuit: &CircuitIR, graph: &NetlistGraph) -> Vec<ErcDiagnost
         let lower_net = ic.net.to_ascii_lowercase();
         if !seen_initial_nets.insert(lower_net.clone()) {
             errors.push(ErcDiagnostic {
-                code: "KES-E001".to_string(),
+                code: "KES-E013".to_string(),
                 severity: Severity::Error,
                 message: format!("Duplicate initial condition for net '{}'.", ic.net),
                 component: None,
@@ -302,7 +302,7 @@ pub fn check_rules(circuit: &CircuitIR, graph: &NetlistGraph) -> Vec<ErcDiagnost
         }
         if !known_nets_lower.contains(&lower_net) {
             errors.push(ErcDiagnostic {
-                code: "KES-E002".to_string(),
+                code: "KES-E014".to_string(),
                 severity: Severity::Error,
                 message: format!(
                     "Initial condition references undeclared or unconnected net '{}'.",
@@ -314,6 +314,16 @@ pub fn check_rules(circuit: &CircuitIR, graph: &NetlistGraph) -> Vec<ErcDiagnost
         }
     }
 
+    // 9. Structural solvability (KES-E010..E012). Only meaningful for an
+    // otherwise valid graph: undeclared parts, floating pins or ambiguous
+    // grounds would make these findings redundant noise.
+    if !errors
+        .iter()
+        .any(|diagnostic| diagnostic.severity == Severity::Error)
+    {
+        check_structure(circuit, graph, &mut errors);
+    }
+
     errors.sort_by(|left, right| {
         left.code
             .cmp(&right.code)
@@ -323,4 +333,332 @@ pub fn check_rules(circuit: &CircuitIR, graph: &NetlistGraph) -> Vec<ErcDiagnost
     });
 
     errors
+}
+
+/// How a component's terminals behave in a DC operating-point (MNA) solution.
+struct DcTopology {
+    /// Pin groups joined by a finite DC conductance or an explicit branch.
+    conductive: &'static [&'static [&'static str]],
+    /// Branches that fix the voltage between two pins at DC: independent and
+    /// controlled voltage sources, current-sense branches and inductors.
+    voltage_defined: &'static [(&'static str, &'static str)],
+    /// Opaque subcircuits (op-amps, external devices). Their internals are not
+    /// visible to ERC, so each pin is assumed to provide its own DC reference.
+    opaque: bool,
+}
+
+const NO_GROUPS: &[&[&str]] = &[];
+const NO_BRANCHES: &[(&str, &str)] = &[];
+
+fn dc_topology(kind: &ComponentKind) -> DcTopology {
+    let (conductive, voltage_defined, opaque): (&'static [&'static [&'static str]], _, _) =
+        match kind {
+            ComponentKind::Resistor | ComponentKind::Diode | ComponentKind::Switch => {
+                (&[&["p1", "p2"]], NO_BRANCHES, false)
+            }
+            ComponentKind::Inductor => (&[&["p1", "p2"]], &[("p1", "p2")][..], false),
+            ComponentKind::Capacitor
+            | ComponentKind::CurrentSource
+            | ComponentKind::Vccs
+            | ComponentKind::ModulePort => (NO_GROUPS, NO_BRANCHES, false),
+            ComponentKind::BJT(_) => (&[&["c", "b", "e"]], NO_BRANCHES, false),
+            // The insulated gate has no DC path; the bulk defaults to the source.
+            ComponentKind::MOSFET(_) => (&[&["d", "s", "b"]], NO_BRANCHES, false),
+            ComponentKind::JFET(_) => (&[&["d", "g", "s"]], NO_BRANCHES, false),
+            ComponentKind::OpAmp | ComponentKind::ExternalDevice(_) => {
+                (NO_GROUPS, NO_BRANCHES, true)
+            }
+            ComponentKind::VoltageSource => {
+                (&[&["plus", "minus"]], &[("plus", "minus")][..], false)
+            }
+            ComponentKind::Vcvs => (&[&["p_out", "n_out"]], &[("p_out", "n_out")][..], false),
+            ComponentKind::Ccvs => (
+                &[&["p_out", "n_out"], &["ctrl_p", "ctrl_n"]],
+                &[("p_out", "n_out"), ("ctrl_p", "ctrl_n")][..],
+                false,
+            ),
+            ComponentKind::Cccs => (&[&["ctrl_p", "ctrl_n"]], &[("ctrl_p", "ctrl_n")][..], false),
+        };
+    DcTopology {
+        conductive,
+        voltage_defined,
+        opaque,
+    }
+}
+
+#[derive(Default)]
+struct NetSets {
+    parent: HashMap<NetId, NetId>,
+}
+
+impl NetSets {
+    fn find(&mut self, net: NetId) -> NetId {
+        let parent = *self.parent.entry(net).or_insert(net);
+        if parent == net {
+            return net;
+        }
+        let root = self.find(parent);
+        self.parent.insert(net, root);
+        root
+    }
+
+    fn union(&mut self, left: NetId, right: NetId) {
+        let (left, right) = (self.find(left), self.find(right));
+        if left != right {
+            // The smaller id stays root, so ground (0) is always a root.
+            let (root, child) = if left < right {
+                (left, right)
+            } else {
+                (right, left)
+            };
+            self.parent.insert(child, root);
+        }
+    }
+}
+
+const MAX_LISTED_PINS: usize = 4;
+
+fn describe_net(circuit: &CircuitIR, graph: &NetlistGraph, net: NetId, pins: &[String]) -> String {
+    let name = graph.get_net_name(net);
+    let listed = pins
+        .iter()
+        .take(MAX_LISTED_PINS)
+        .cloned()
+        .collect::<Vec<_>>()
+        .join(", ");
+    let more = if pins.len() > MAX_LISTED_PINS {
+        format!(", +{} more", pins.len() - MAX_LISTED_PINS)
+    } else {
+        String::new()
+    };
+    if circuit.nets.iter().any(|declared| declared == &name) {
+        format!("net {name} ({listed}{more})")
+    } else {
+        format!("the unnamed net at {listed}{more}")
+    }
+}
+
+/// Component ids on the already-recorded voltage-defined path between two nets.
+fn voltage_path(
+    adjacency: &HashMap<NetId, Vec<(NetId, String)>>,
+    from: NetId,
+    to: NetId,
+) -> Vec<String> {
+    let mut previous: HashMap<NetId, (NetId, String)> = HashMap::new();
+    let mut queue = VecDeque::from([from]);
+    let mut seen = HashSet::from([from]);
+    while let Some(net) = queue.pop_front() {
+        if net == to {
+            break;
+        }
+        for (next, component) in adjacency.get(&net).into_iter().flatten() {
+            if seen.insert(*next) {
+                previous.insert(*next, (net, component.clone()));
+                queue.push_back(*next);
+            }
+        }
+    }
+    let mut path = Vec::new();
+    let mut cursor = to;
+    while let Some((net, component)) = previous.get(&cursor) {
+        path.push(component.clone());
+        cursor = *net;
+    }
+    path.reverse();
+    path
+}
+
+fn copy_severity(severity: &Severity) -> Severity {
+    match severity {
+        Severity::Error => Severity::Error,
+        Severity::Warning => Severity::Warning,
+        Severity::Info => Severity::Info,
+    }
+}
+
+/// Topology checks that predict a structurally singular DC solution before
+/// Ngspice runs: nets without any DC path to ground (KES-E010), loops of
+/// voltage-defined branches (KES-E011) and nets touching one pin (KES-E012).
+fn check_structure(circuit: &CircuitIR, graph: &NetlistGraph, errors: &mut Vec<ErcDiagnostic>) {
+    // A structurally singular DC solution is undefined. Ngspice may still
+    // return numbers through its pseudo-transient fallback, but they are ramp
+    // artifacts (e.g. 1 mA into an isolated 1 uF reads 10 mV). That is fatal
+    // when an analysis reports DC values, or when AC linearizes nonlinear
+    // devices around that undefined bias point. Linear AC-only and UIC
+    // transient circuits do not depend on it, so they only get a warning.
+    let reports_dc_values = circuit.analyses.iter().any(|analysis| match analysis {
+        Analysis::OperatingPoint | Analysis::DcSweep { .. } => true,
+        Analysis::Transient {
+            use_initial_conditions,
+            ..
+        } => !use_initial_conditions,
+        Analysis::Ac { .. } => false,
+    });
+    let has_ac = circuit
+        .analyses
+        .iter()
+        .any(|analysis| matches!(analysis, Analysis::Ac { .. }));
+    let has_nonlinear_device = circuit.components.iter().any(|comp| {
+        matches!(
+            comp.kind,
+            ComponentKind::Diode
+                | ComponentKind::BJT(_)
+                | ComponentKind::MOSFET(_)
+                | ComponentKind::JFET(_)
+                | ComponentKind::Switch
+                | ComponentKind::OpAmp
+                | ComponentKind::ExternalDevice(_)
+        )
+    });
+    let solvability = if reports_dc_values || (has_ac && has_nonlinear_device) {
+        Severity::Error
+    } else {
+        Severity::Warning
+    };
+
+    let mut net_pins: BTreeMap<NetId, Vec<String>> = BTreeMap::new();
+    let mut dc = NetSets::default();
+    let mut grounded = vec![NetId::GROUND];
+    let mut voltage_sets = NetSets::default();
+    let mut voltage_adjacency: HashMap<NetId, Vec<(NetId, String)>> = HashMap::new();
+
+    for comp in &circuit.components {
+        if comp.kind == ComponentKind::ModulePort {
+            continue;
+        }
+        let topology = dc_topology(&comp.kind);
+        for pin in component_definition(&comp.kind).pins {
+            if let Some(net) = graph.get_net(&comp.id, pin.name) {
+                net_pins
+                    .entry(net)
+                    .or_default()
+                    .push(format!("{}.{}", comp.id, pin.name));
+                dc.find(net);
+                if topology.opaque {
+                    grounded.push(net);
+                }
+            }
+        }
+        for group in topology.conductive {
+            let nets: Vec<NetId> = group
+                .iter()
+                .filter_map(|pin| graph.get_net(&comp.id, pin))
+                .collect();
+            for pair in nets.windows(2) {
+                dc.union(pair[0], pair[1]);
+            }
+        }
+        for (left, right) in topology.voltage_defined {
+            let (Some(left), Some(right)) = (
+                graph.get_net(&comp.id, left),
+                graph.get_net(&comp.id, right),
+            ) else {
+                continue;
+            };
+            if left == right {
+                // Shorted sources and controlled outputs are reported as KES-E004.
+                if comp.kind == ComponentKind::Inductor {
+                    errors.push(ErcDiagnostic {
+                        code: "KES-E011".to_string(),
+                        severity: copy_severity(&solvability),
+                        message: format!(
+                            "Inductor {} has both terminals on the same net, so its DC branch current is undefined. Remove it or connect it across two different nets.",
+                            comp.id
+                        ),
+                        component: Some(comp.id.clone()),
+                        pin: None,
+                    });
+                }
+                continue;
+            }
+            if voltage_sets.find(left) == voltage_sets.find(right) {
+                let mut members = voltage_path(&voltage_adjacency, left, right);
+                members.push(comp.id.clone());
+                errors.push(ErcDiagnostic {
+                    code: "KES-E011".to_string(),
+                    severity: copy_severity(&solvability),
+                    message: format!(
+                        "Voltage-defined loop: {} form a closed loop of voltage sources, inductors or controlled-source outputs. At DC the loop voltage is over-determined and the loop current undefined (Ngspice either fails with a singular matrix or returns an arbitrary pseudo-transient value). Add series resistance or remove one branch.",
+                        members.join(", ")
+                    ),
+                    component: Some(comp.id.clone()),
+                    pin: None,
+                });
+            } else {
+                voltage_sets.union(left, right);
+                for (from, to) in [(left, right), (right, left)] {
+                    voltage_adjacency
+                        .entry(from)
+                        .or_default()
+                        .push((to, comp.id.clone()));
+                }
+            }
+        }
+    }
+    for pins in net_pins.values_mut() {
+        pins.sort();
+    }
+
+    // An initial condition holds its net during the operating-point solve,
+    // which gives that net a DC reference.
+    for ic in &circuit.initial_conditions {
+        let declared = circuit
+            .nets
+            .iter()
+            .find(|net| net.eq_ignore_ascii_case(&ic.net))
+            .unwrap_or(&ic.net);
+        if let Some(net) = graph.pin_to_net.get(declared) {
+            grounded.push(*net);
+        }
+    }
+
+    if net_pins.contains_key(&NetId::GROUND) {
+        for net in grounded {
+            dc.union(net, NetId::GROUND);
+        }
+        let ground_root = dc.find(NetId::GROUND);
+        let mut floating: BTreeMap<NetId, Vec<NetId>> = BTreeMap::new();
+        for net in net_pins.keys().copied().collect::<Vec<_>>() {
+            let root = dc.find(net);
+            if root != ground_root {
+                floating.entry(root).or_default().push(net);
+            }
+        }
+        for nets in floating.values() {
+            let described = nets
+                .iter()
+                .map(|net| describe_net(circuit, graph, *net, &net_pins[net]))
+                .collect::<Vec<_>>();
+            let subject = if described.len() == 1 {
+                format!("{} is", described[0])
+            } else {
+                format!("{} are", described.join("; "))
+            };
+            let first_pin = &net_pins[&nets[0]][0];
+            errors.push(ErcDiagnostic {
+                code: "KES-E010".to_string(),
+                severity: copy_severity(&solvability),
+                message: format!(
+                    "No DC path to ground: {subject} connected to the rest of the circuit only through capacitors, current sources, MOSFET gates or controlled-source inputs, so its DC voltage is undefined (Ngspice either fails with a singular matrix or returns an arbitrary pseudo-transient value). Add a DC path such as a large resistor to GND, or for a transient-only integrator use `simulate tran ... uic` or `initial V(net) = ...`."
+                ),
+                component: first_pin.split('.').next().map(str::to_string),
+                pin: Some(graph.get_net_name(nets[0])),
+            });
+        }
+    }
+
+    for (net, pins) in &net_pins {
+        if *net != NetId::GROUND && pins.len() == 1 {
+            errors.push(ErcDiagnostic {
+                code: "KES-E012".to_string(),
+                severity: Severity::Warning,
+                message: format!(
+                    "Dangling net: {} touches only one component pin; nothing else uses it.",
+                    describe_net(circuit, graph, *net, pins)
+                ),
+                component: pins[0].split('.').next().map(str::to_string),
+                pin: Some(graph.get_net_name(*net)),
+            });
+        }
+    }
 }
