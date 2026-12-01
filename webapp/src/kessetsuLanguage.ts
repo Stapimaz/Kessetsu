@@ -158,9 +158,9 @@ export const kessetsuLanguageDefinition: languages.IMonarchLanguage = {
   tokenizer: {
     root: [
       [/\/\/.*$/, 'comment'],
+      [/\b(param|net|initial|connect|couple|simulate|assert|model|model_include|subcircuit|external_subcircuit|module|use)\b/, 'keyword'],
       // Bench-only line: dut <Module> [allow|forbid|only kinds]
       [/^\s*dut\b/, 'keyword'],
-      [/\b(param|net|initial|connect|couple|simulate|assert|model|model_include|subcircuit|external_subcircuit|module|use)\b/, 'keyword'],
       [new RegExp(`\\b(${componentTypes.join('|')})\\b`), 'type'],
       [/\b(op|tran|ac|dc|dec|oct|lin|sine|sine_ac|pulse|exp|pwl)\b/, 'keyword.control'],
       [/\b(value|min|max|peak|pk2pk|p2p|vpp|average|avg|rms|gain|gain_at|lower_cutoff|upper_cutoff|bandwidth|cutoff|frequency|freq|period|duty_cycle|duty|phase|output_power|efficiency|thd|clipping|dissipation|rise_time|fall_time|settling_time|overshoot|energy)\b/, 'function'],
