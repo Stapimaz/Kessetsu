@@ -197,6 +197,14 @@ fn tool_definitions() -> Vec<Value> {
                 "bench_sha256": {
                     "type": "string",
                     "description": "Optional expected sha256 of the bench; the run fails closed if it changed."
+                },
+                "report_path": {
+                    "type": "string",
+                    "description": "Optional .md file for a Markdown performance report (checks, limits, simulated values, models, scope). Existing files need 'overwrite'."
+                },
+                "overwrite": {
+                    "type": "boolean",
+                    "description": "Allow replacing an existing report_path."
                 }
             }),
             &[],
@@ -762,6 +770,13 @@ fn test_command(arguments: &Value) -> Result<CliOutput, String> {
         if let Some(hash) = arguments.get("requirements_sha256").and_then(Value::as_str) {
             extra.push("--requirements-sha256".to_string());
             extra.push(hash.to_string());
+        }
+    }
+    if let Some(path) = arguments.get("report_path").and_then(Value::as_str) {
+        extra.push("--report".to_string());
+        extra.push(path.to_string());
+        if arguments.get("overwrite").and_then(Value::as_bool) == Some(true) {
+            extra.push("--force".to_string());
         }
     }
     let (mut source, input) = circuit_source(arguments)?;

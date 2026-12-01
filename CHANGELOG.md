@@ -16,6 +16,11 @@ All notable changes are documented here. Kessetsu follows [Semantic Versioning](
 - **`impedance(V(node[,ref]),I(source),frequency)`:** AC |V/I| using the branch current of a voltage source, inductor or controlled voltage source, for amplifier input impedance and (with a test source through a coupling capacitor) output impedance.
 - **`supply_power(V(supply),I(source)[,V(supply2),I(source2)][,start,stop])`:** total power delivered by one or two supplies; transient average when a transient exists, otherwise operating-point (quiescent) consumption.
 
+### Reports and examples
+
+- **`kess test --report report.md`** (MCP `report_path`): Markdown performance report with design and requirement SHA-256, simulator version, every check's limit, simulated value and status, an empty hand-calculation column, the device models used with provenance, and a scope note.
+- **`examples/assignment-amplifier/`:** a four-stage discrete audio amplifier assignment as an evaluator-owned bench (gain 1000–1300, audio band, 2 W into 8 Ω at < 3 % THD, ≤ 10 W consumption, input/output impedance, overdriven swing; discrete-only DUT policy), a reference design that passes all eleven checks, and a README stating what a PASS does not cover.
+
 ### Built-in models
 
 - **Datasheet-anchored BJTs:** `BC337`, `BD139`/`BD140` and `TIP31C`/`TIP32C`, the parts typical audio-amplifier assignments choose. Kessetsu-authored Gummel-Poon approximations (Apache-2.0) whose simulated hFE, VBE(on) and VCE(sat) fall inside the public datasheet limits at the datasheet test points; provenance states they are not manufacturer models, and transition frequency, thermal behavior and ratings are not fitted.

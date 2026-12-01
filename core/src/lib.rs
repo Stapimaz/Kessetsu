@@ -25,6 +25,7 @@ pub mod measurement;
 pub mod model_resources;
 pub mod models;
 pub mod parser;
+pub mod report;
 pub mod requirements;
 pub mod research_data;
 #[cfg(not(target_arch = "wasm32"))]
