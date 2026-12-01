@@ -38,7 +38,7 @@ Kessetsu Source (.kess)
 
 ### Single Compile Contract
 
-The canonical Core entry points are `compile_source(source, options) -> CompileReport` and its resource-aware form `compile_source_with_resources(source, options, resources) -> CompileReport`. Neither writes files, launches processes, or prints logs; frontends bind resource bytes and own those side effects. Kessetsu 1.6.0 reports are versioned as `kessetsu.compile.v9` and, depending on options, can carry the flattened AST, typed IR, deterministic graph summary, SPICE, canonical `kessetsu.schematic.v3`, SVG, temporary legacy layout, and KiCad output. External resource bytes never appear in the report.
+The canonical Core entry points are `compile_source(source, options) -> CompileReport` and its resource-aware form `compile_source_with_resources(source, options, resources) -> CompileReport`. Neither writes files, launches processes, or prints logs; frontends bind resource bytes and own those side effects. Current reports are versioned as `kessetsu.compile.v9` and, depending on options, can carry the flattened AST, typed IR, deterministic graph summary, SPICE, canonical `kessetsu.schematic.v3`, SVG, temporary legacy layout, and KiCad output. External resource bytes never appear in the report.
 
 Parse, flattening, semantic, and ERC failures are normalized into the shared `Diagnostic` model. If any error-severity diagnostic exists, no backend output is produced. Warnings and informational diagnostics may accompany successful output. The CLI and WASM layers must remain adapters around this entry point and must not construct parallel compilation pipelines.
 
@@ -53,6 +53,8 @@ surface: it reads no source, launches no simulator and does not bypass Circuit I
 When the CLI source path is `-`, source is read from stdin. Stdin-based `compile`, `simulate`, and `test` commands do not write a SPICE file unless an explicit `--output` is supplied. The netlist remains in memory for simulation, and JSON callers can request its text through `--include spice`. This removes the need for temporary source files and makes side-effect-free stdin requests byte-stable for the same input and options. Existing safe-overwrite behavior for file-based commands remains unchanged.
 
 Simulator discovery checks packaged executable locations and system fallbacks. Automation and packaging environments may specify an executable through `KESSETSU_NGSPICE`. This override does not change the compilation pipeline, and launch/process failures remain CLI exit code `3`.
+
+## 2. Core Contract Boundaries
 
 ### Circuit-tool boundary
 
@@ -101,9 +103,6 @@ and fail closed.
 
 Dialect compatibility, edge cases, and regression coverage are continuously enforced by the
 30-fixture clean-room SPICE compatibility corpus (`core/tests/spice_corpus_contract.rs`).
-Canonical 1.5 example circuits (`zener_shunt_regulator.kess`, `switched_sample_hold.kess`,
-`current_sense_amplifier.kess`) anchor real-world mixed-signal demonstration circuits across
-compilation, simulation, ERC, and schematic layout pipelines.
 
 ### Parameter-expression boundary
 
@@ -157,11 +156,11 @@ Source parsing is size/statement bounded before typed AST construction; waveform
 non-recursive. Shared statement expression-node accounting covers all numeric roles during
 parsing/expansion, with bounded numeric conversion afterward. Work ceilings are per pass,
 not a claimed exact aggregate instruction count; see the language reference for limits.
-The Web explicitly accepts v4 source-share envelopes when compiling with v5, recompiles source
+The Web explicitly accepts earlier v4–v8 source-share envelopes when compiling with v9, recompiles source
 normally and still checks exact packages. Unknown/future schema versions are not generalized
 into an acceptance range. New shares identify the active compile schema.
 
-## 2. Language Syntax and Rules
+## 3. Workflow and Adapter Boundaries
 
 ### Agent-proposal boundary
 
@@ -232,8 +231,10 @@ binding, checkpoints and downloads. Explicit temperature config applies to IR-ge
 decks; conflicting local control/temperature overrides fail closed. Seeded draws belong
 to Core, not frontend RNGs. Full evidence is independent of plot decimation. Resume binds
 plans/provenance/requirements and runtime fingerprints; checksums detect accidental
-corruption, not independent attestation. Dynamic metrics use v3 in Kessetsu 1.3.0.
+corruption, not independent attestation. Explicit-window dynamic metrics belong to measurement contract v3.
 See the [study guide](guides/parameter-studies.md).
+
+## 4. Language Syntax and Rules
 
 ### Supported Components
 
@@ -289,7 +290,7 @@ See the [study guide](guides/parameter-studies.md).
   - `assert output_power(V(out),RL) > 2W`
   - The canonical definitions of primitive and derived metrics, analysis requirements, and sign semantics are in `docs/reference/measurements.md`.
 
-## 3. Circuit IR (Intermediate Representation)
+## 5. Circuit IR (Intermediate Representation)
 
 A typed intermediate layer exists between the AST and SPICE/layout/ERC. Its purposes are:
 
@@ -300,7 +301,7 @@ A typed intermediate layer exists between the AST and SPICE/layout/ERC. Its purp
 
 **Rule:** No backend may bypass IR and operate directly on the AST.
 
-## 4. Node-Naming Algorithm (`graph.rs`)
+## 6. Node-Naming Algorithm (`graph.rs`)
 
 Component pin names, canonical backend order, SPICE prefixes, and layout pin coordinates are defined once in `core/src/component.rs`. Graph, ERC, SPICE, and layout must not define independent pin lists. A physically disconnected pin is represented by `Option<NetId>::None`, never by a magic integer. `NetId(0)` is the typed ground identity.
 
@@ -318,7 +319,7 @@ SPICE nodes are not assigned arbitrary integers. Kessetsu uses the following rea
 
 **Note:** The algorithm is deterministic but not edit-stable. Adding a component can change an automatically generated name. Important measurement points should use user-named nets.
 
-## 5. SPICE Engine and Standard Models
+## 7. SPICE Engine and Standard Models
 
 Ngspice integration uses a repository/release sidecar on Windows and the `KESSETSU_NGSPICE` override in automation and other packaging environments.
 
@@ -363,7 +364,7 @@ Ngspice integration uses a repository/release sidecar on Windows and the `KESSET
 | LM358 | Op-amp subcircuit (asymmetric rail headroom, GBW=1MHz, SR=0.5V/us) | Built in |
 | TL072 | Op-amp subcircuit (JFET-input, symmetric headroom, GBW=3MHz, SR=13V/us) | Built in |
 
-Default built-ins are `2N3904`/`2N3906` for BJTs, `2N5457` (with alias `J2N5457`) for JFETs, `IRF540` for MOSFETs, `1N4148` for diodes, `KESSETSU_SW_V1` for switches, and `KESSETSU_OPAMP_V1` for op-amps. Built-in Zener breakdown diodes (`1N4733A`, `BZX84C3V3`, `BZX84C5V1`, `BZX84C12`), Schottky (`1N5819`), and indicator LEDs (`LED_RED`, `LED_GREEN`, `LED_BLUE`, `LED_WHITE`) provide characterized breakdown and forward behavior. Built-in generic JFET models (`2N5457`/`J2N5457`, `J201`, and `2N5460`) provide characterized pinch-off and transconductance behavior, alongside 31 distinct built-in models (32 model names including `J2N5457`). Kessetsu 1.2.0 repairs the `1N4148`/`1N4007` diode directives with provenance version `1.0.1`; published CLI 1.1.0 remains affected by invalid descriptive fields in those models. Their legacy provenance is unchanged, and the repair does not establish manufacturer fidelity or enforce device ratings. Exact packaged models are unchanged. `KESSETSU_*` models are Kessetsu's own open-licensed generic verification models; they are not claimed to match a specific manufacturer's data sheet. `KESSETSU_PMOS_V1` has provenance version `1.0.1` and uses portable Ngspice `MOS1` parameters. `KESSETSU_SW_V1` has provenance version `1.0.0` and implements a voltage-controlled switch with `vt=0.5 vh=0 ron=1 roff=1Meg`. `KESSETSU_OPAMP_V1` has provenance version `1.1.0` and connects to `vcc` and `vee` to enforce anti-windup supply-rail output clamping (with safe symmetric clamping when `V(vcc) <= V(vee)`). `KESSETSU_OPAMP_V2` has provenance version `1.0.0` and models `gain=200k`, `bandwidth=1MHz`, 1 V rail headroom, 0.5 V/µs slew rate (`500k` V/s), and 50 Ω linear output resistance.
+Default built-ins are `2N3904`/`2N3906` for BJTs, `2N5457` (with alias `J2N5457`) for JFETs, `IRF540` for MOSFETs, `1N4148` for diodes, `KESSETSU_SW_V1` for switches, and `KESSETSU_OPAMP_V1` for op-amps. Built-in Zener breakdown diodes (`1N4733A`, `BZX84C3V3`, `BZX84C5V1`, `BZX84C12`), Schottky (`1N5819`), and indicator LEDs (`LED_RED`, `LED_GREEN`, `LED_BLUE`, `LED_WHITE`) provide characterized breakdown and forward behavior. Built-in generic JFET models (`2N5457`/`J2N5457`, `J201`, and `2N5460`) provide characterized pinch-off and transconductance behavior, alongside 31 distinct built-in models (32 model names including `J2N5457`). `1N4148`/`1N4007` carry provenance version `1.0.1`; this does not establish manufacturer fidelity or enforce device ratings. Exact packaged models are unchanged. `KESSETSU_*` models are Kessetsu's own open-licensed generic verification models; they are not claimed to match a specific manufacturer's data sheet. `KESSETSU_PMOS_V1` has provenance version `1.0.1` and uses portable Ngspice `MOS1` parameters. `KESSETSU_SW_V1` has provenance version `1.0.0` and implements a voltage-controlled switch with `vt=0.5 vh=0 ron=1 roff=1Meg`. `KESSETSU_OPAMP_V1` has provenance version `1.1.0` and connects to `vcc` and `vee` to enforce anti-windup supply-rail output clamping (with safe symmetric clamping when `V(vcc) <= V(vee)`). `KESSETSU_OPAMP_V2` has provenance version `1.0.0` and models `gain=200k`, `bandwidth=1MHz`, 1 V rail headroom, 0.5 V/µs slew rate (`500k` V/s), and 50 Ω linear output resistance.
 
 ### Typed User-Model and Subcircuit Boundary
 
@@ -385,9 +386,17 @@ subcircuit opamp SafeOp (in_p,in_n,vcc,vee,out) version=1.0.0 license=MIT gain=1
 - Built-in, packaged, user-model, and subcircuit names share one case-insensitive namespace. Collisions produce `KES-C013`.
 - Simulator capability is recorded as `ngspice-35+`. Unsupported package or simulator versions fail closed with `KES-C011`.
 
-Exact packages are selected with syntax such as `model_include kessetsu_analog 1.0.0`; floating versions and ranges are not supported. Resolved models and packages appear in a `kessetsu.models.v3` manifest containing source, license, version, simulator capability, a `sha256:` content hash and any typed external parameter interface. When file-based compile/simulate/test uses a model, a deterministic `kessetsu.lock` (`kessetsu.lock.v3`) is written beside the SPICE artifact and reported as a `model_lock` CLI artifact. Stdin-only calls do not write files; callers can request manifest and lock content through `--include models`. Published 1.2.0 used the v2 model/lock contracts.
+Exact packages are selected with syntax such as `model_include kessetsu_analog 1.0.0`; floating versions and ranges are not supported. Resolved models and packages appear in a `kessetsu.models.v3` manifest containing source, license, version, simulator capability, a `sha256:` content hash and any typed external parameter interface. When file-based compile/simulate/test uses a model, a deterministic `kessetsu.lock` (`kessetsu.lock.v3`) is written beside the SPICE artifact and reported as a `model_lock` CLI artifact. Stdin-only calls do not write files; callers can request manifest and lock content through `--include models`.
 
 External subcircuits use the typed `external_subcircuit` contract in the [model catalog](reference/model-catalog.md). The declaration carries a source-relative resource reference, exact SHA-256, `.SUBCKT` entry, canonical pin mapping, provenance, closed simulator-compatibility mode, and explicit redistribution policy. It may additionally expose a bounded `instance_parameters="Name:Unit,..."` allowlist, but every exposed name must already exist in the exact library header. Instance literals/expressions are unit-checked, resolved into Circuit IR and emitted by backends without mutating model text. The native CLI resolves only files contained under the `.kess` source directory; Core validates bytes before producing IR. Simulation stages an exact temporary copy and maps `ngspice_ps` only to the bounded Ngspice compatibility option. Op-amp, comparator and two-terminal families use the shared catalog. Web supports explicit in-memory local bindings and a bounded portable analog library profile. Only ephemeral browser simulation decks receive exact validated text through IR-selected references; ordinary SPICE/compile/IR/lock/export data retains dependencies, not resource bodies. Native-only compatibility fails before browser execution. No implicit upload, persistence or model substitution is permitted.
+
+The [external-device contract](reference/model-catalog.md) extends
+external subcircuits through closed catalog-backed interface families and explicit local
+resource bindings. Its implementation/acceptance status is tracked separately; an accepted
+ADR alone does not establish device, browser-model or export support. All new devices must
+cross typed IR and use the shared catalog's pins/roles/geometry, never op-amp substitution.
+
+Attempts to hide `.control`, `.include`, shell syntax, or line breaks inside quoted parameters cannot cross typed numeric and metadata validation. When an error exists, the SPICE backend does not run. Regression tests protect this injection boundary.
 
 ### Physical-part boundary
 
@@ -407,15 +416,7 @@ design/evaluator assertions and cannot establish datasheet compliance, SOA, ther
 manufacturability. The additive IR field advances the compile report contract to
 `kessetsu.compile.v9`.
 
-Attempts to hide `.control`, `.include`, shell syntax, or line breaks inside quoted parameters cannot cross typed numeric and metadata validation. When an error exists, the SPICE backend does not run. Regression tests protect this injection boundary.
-
-## 6. ERC (Electrical Rules Check) Engine (`erc.rs`)
-
-The [external-device contract](reference/model-catalog.md) extends
-external subcircuits through closed catalog-backed interface families and explicit local
-resource bindings. Its implementation/acceptance status is tracked separately; an accepted
-ADR alone does not establish device, browser-model or export support. All new devices must
-cross typed IR and use the shared catalog's pins/roles/geometry, never op-amp substitution.
+## 8. ERC (Electrical Rules Check), Simulation and Assertions
 
 > **Note:** Older versions used the term DRC. The correct term for schematic-level checks is **ERC (Electrical Rules Check)**. DRC refers to physical PCB design checks.
 
@@ -458,8 +459,8 @@ Ngspice analysis data is not scraped from stdout tables. Generated SPICE writes 
 
 ### Assertion and Measurement Semantics
 
-Kessetsu 1.2.0 measurement contract `kessetsu.measurement.v2` adds AC-only `gain_at`,
-`lower_cutoff` and `upper_cutoff`; published 1.1.0 uses v1. These metrics consume the
+The current measurement contract is `kessetsu.measurement.v3`. AC-only `gain_at`,
+`lower_cutoff` and `upper_cutoff` consume the
 first typed AC dataset, interpolate magnitude along log frequency without extrapolation,
 and select cutoff bands using an explicit reference or an unambiguous sampled peak.
 Missing edges and disjoint automatic bands fail closed. Legacy metric semantics and
@@ -494,7 +495,7 @@ the assertion/requirements envelopes remain unchanged. See the
 
 **Important:** ERC reports detected risks. It does not replace physical validation or engineering review. Thermal behavior, PCB parasitics, ESD, and manufacturer tolerances remain outside ERC scope.
 
-## 7. Schematic Ownership and Layout Engine
+## 9. Schematic Ownership and Layout Engine
 
 Circuit IR is the single source of electrical semantics; the versioned Schematic IR is the single source of drawing semantics. Schematic IR is generated from Circuit IR and the canonical graph. It explicitly carries component instances, canonical pin anchors, orientation, wire endpoints and segments, junctions, disconnected crossings, net labels, bounds, and quality/connectivity reports. For the same Circuit IR, serialization must be collection/declaration-order independent and byte-stable.
 
@@ -509,7 +510,7 @@ Circuit IR + Canonical Graph
 
 Renderers and exporters never return to the AST or legacy layout shapes. They do not redefine component pins, connections, or symbol geometry. The shared symbol/pin catalog lives in `core/src/component.rs`. The Web displays Schematic IR/SVG and adds interactions such as zoom, pan, component/net inspection and reusable-block navigation. Physical Circuit IR components retain structured module ancestry for this presentation purpose; SPICE identifiers and simulation topology remain flattened and canonical. File writes, overwrite policy, and browser downloads remain outside pure Core exporter results.
 
-The legacy `layout.rs` behavior below remains a characterization baseline during the Phase 4 migration:
+`layout.rs` remains only as a legacy characterization baseline (the temporary legacy layout report field); the canonical engine is `schematic.rs`. History and canonical rules:
 
 Schematic placement originally used a **chain-based vertical-layout** approach for assigning component x/y coordinates. DFS was one heuristic for traversal and initial ordering.
 
@@ -524,7 +525,7 @@ off-axis strokes. LTspice adaptation matches semantic pins to native rotation/mi
 reroutes in actual native pin coordinates and repeats the geometry proof. KiCad preserves
 shared annotation positions and uses canonical embedded pin geometry.
 
-## 8. Frontend and Distribution Boundaries
+## 10. Frontend and Distribution Boundaries
 
 The native CLI and browser workspace are adapters over the same pure Core. Native adapters
 own files, subprocesses and simulator discovery; browser adapters own explicit local file
