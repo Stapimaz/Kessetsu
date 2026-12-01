@@ -1,0 +1,76 @@
+/* Landing page sections. Shared shell (header, buttons, footer, preview) lives in landing.css. */
+
+.hero-footnote { margin: 18px 0 0; color: #7f8fa5; font-size: 13px; }
+
+.bench-console { margin: 0; }
+.bench-console .console-bar { gap: 0; }
+.bench-console .console-bar code { margin-left: 0; }
+.bench-console pre { padding: 18px 20px 16px; }
+.bench-row { display: inline; }
+.console-reject {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  padding: 13px 20px;
+  border-top: 1px solid #2c2430;
+  background: #171219;
+  color: #c3b2bd;
+  font-size: 12px;
+  line-height: 1.55;
+}
+.console-reject .fail { flex: 0 0 auto; color: #fb7185; font: 700 11px ui-monospace, SFMono-Regular, Consolas, monospace; letter-spacing: .04em; }
+.console-reject code { padding: 1px 5px; border: 1px solid #3a2c38; border-radius: 4px; color: #f0c6d2; background: #1f1620; font-size: .92em; }
+.bench-console figcaption { padding: 12px 20px 14px; border-top: 1px solid #1f2c3f; color: #74849a; font-size: 11.5px; line-height: 1.55; }
+
+.paths-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; }
+.path-card { display: flex; flex-direction: column; gap: 14px; padding: 28px; border: 1px solid #283649; border-radius: 13px; background: #101722; }
+.path-label { display: inline-flex; align-items: center; gap: 7px; color: #55e1cc; font-size: 12px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; }
+.path-card h3 { margin: 0; color: #eef4fb; font-size: 24px; letter-spacing: -.02em; }
+.path-card p { margin: 0; color: #9aa9bd; font-size: 15px; line-height: 1.7; }
+.path-card p code,
+.checks-list p code,
+.hub-copy p code { padding: 1px 6px; border: 1px solid #263549; border-radius: 5px; color: #d5e2f2; background: #131c29; font-size: .88em; }
+.path-links { display: flex; flex-wrap: wrap; gap: 10px 22px; margin-top: auto; padding-top: 6px; }
+
+.checks-list { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 1px; margin: 0; padding: 1px; list-style: none; border-radius: 13px; background: #2a384b; counter-reset: checks; }
+.checks-list li { padding: 24px; background: #111823; counter-increment: checks; }
+.checks-list li:first-child { border-radius: 12px 0 0 12px; }
+.checks-list li:last-child { border-radius: 0 12px 12px 0; }
+.checks-list li::before { content: counter(checks, decimal-leading-zero); display: block; margin-bottom: 26px; color: #55e1cc; font: 11px ui-monospace, monospace; }
+.checks-list strong { color: #e8eef7; font-size: 16px; }
+.checks-list p { margin: 10px 0 0; color: #8f9fb4; font-size: 13.5px; line-height: 1.65; }
+.checks-scope { max-width: 760px; margin: 24px 0 0; padding: 14px 16px; border-left: 2px solid #28756c; color: #8f9fb4; background: #101721; font-size: 13px; line-height: 1.65; }
+.checks-scope a { color: #55e1cc; text-decoration: none; }
+.checks-scope a:hover { text-decoration: underline; }
+
+.hub-section { display: grid; grid-template-columns: .72fr 1.28fr; align-items: center; gap: clamp(48px, 7vw, 90px); }
+.hub-copy h2 { margin: 0; color: #eef4fb; font-size: clamp(30px, 3.6vw, 42px); line-height: 1.1; letter-spacing: -.03em; }
+.hub-copy > p { margin: 18px 0 22px; color: #98a8bd; font-size: 15px; line-height: 1.7; }
+
+.outputs-section { padding-block: 72px; }
+.outputs-title { margin: 0 0 20px; color: #c9d4e3; font-size: 15px; font-weight: 600; letter-spacing: 0; }
+.outputs-row { display: flex; flex-wrap: wrap; gap: 9px; margin: 0; padding: 0; list-style: none; }
+.outputs-row li { padding: 7px 12px; border: 1px solid #2a394d; border-radius: 999px; color: #a3b1c4; background: #101721; font-size: 12px; }
+
+@media (max-width: 900px) {
+  .paths-grid { grid-template-columns: 1fr; }
+  .checks-list { grid-template-columns: 1fr 1fr; }
+  .checks-list li:first-child { border-radius: 12px 0 0 0; }
+  .checks-list li:nth-child(2) { border-radius: 0 12px 0 0; }
+  .checks-list li:nth-child(3) { border-radius: 0 0 0 12px; }
+  .checks-list li:last-child { border-radius: 0 0 12px 0; }
+  .hub-section { grid-template-columns: 1fr; }
+}
+
+@media (max-width: 600px) {
+  .path-card { padding: 22px; }
+  .path-card h3 { font-size: 21px; }
+  .checks-list { grid-template-columns: 1fr; }
+  .checks-list li,
+  .checks-list li:nth-child(2),
+  .checks-list li:nth-child(3) { border-radius: 0; }
+  .checks-list li:first-child { border-radius: 12px 12px 0 0; }
+  .checks-list li:last-child { border-radius: 0 0 12px 12px; }
+  .checks-list li::before { margin-bottom: 14px; }
+  .console-reject { flex-direction: column; gap: 6px; }
+}

@@ -16,7 +16,7 @@ export function WebHubPreview() {
           <span><Activity size={10} /> Simulation</span>
           <span className="is-active"><Columns2 size={10} /> Split</span>
         </div>
-        <small><Check size={10} /> Source valid · ERC pass</small>
+        <small><Check size={10} /> Source valid · ERC clean</small>
       </div>
       <div className="preview-workspace">
         <section className="preview-source" aria-label="Circuit source preview">
@@ -24,7 +24,7 @@ export function WebHubPreview() {
           <pre>{previewSource.replace(/^\/\/.*\n/, '').trim()}</pre>
         </section>
         <div className="preview-output">
-          <section className="preview-schematic" aria-label="Verified RC schematic preview">
+          <section className="preview-schematic" aria-label="RC schematic preview">
             <strong>
               <span><CircuitBoard size={13} /> Auto-Schematic</span>
               <span className="preview-panel-badge">Connectivity verified</span>
@@ -38,7 +38,7 @@ export function WebHubPreview() {
               <span className="preview-panel-badge is-pass">5 / 5 PASS</span>
             </strong>
             <div className="preview-metrics-bar">
-              <span><Check size={12} /> All 5 requirements verified</span>
+              <span><Check size={12} /> 5 / 5 requirements passed</span>
               <div className="preview-metric-pills">
                 <code>cutoff = 1.000 kHz</code>
                 <code>dc_gain = -0.004 dB</code>

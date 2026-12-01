@@ -5,7 +5,7 @@ test('reads the product, installation and public tutorial without JavaScript', a
   try {
     const page = await context.newPage();
     await page.goto('/');
-    await expect(page.getByRole('heading', { name: 'Circuit engineering you can execute.' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Know whether your circuit meets the spec.' })).toBeVisible();
     await page.locator('.landing-hero').getByRole('link', { name: 'Install CLI & MCP' }).click();
     await expect(page).toHaveTitle('Install Kessetsu CLI — Kessetsu');
     await expect(page.getByText('irm https://kessetsu.com/install.ps1 | iex', { exact: true })).toBeVisible();

@@ -121,7 +121,7 @@ export function SpiceConverterDialog({
       <header>
         <div>
           <h2 id="spice-converter-title">Convert SPICE Netlist</h2>
-          <p>Paste an LTspice or Ngspice netlist on the left to generate verified Kessetsu (.kess) source on the right.</p>
+          <p>Paste an LTspice or Ngspice netlist on the left to generate Kessetsu (.kess) source on the right; it is recompiled before it is shown.</p>
         </div>
         <button type="button" aria-label="Close SPICE converter" onClick={() => dialogRef.current?.close()}>
           <X size={18} />
