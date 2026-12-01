@@ -1,0 +1,63 @@
+{
+  "schema_version": "kessetsu.lock.v3",
+  "manifest_schema_version": "kessetsu.models.v3",
+  "packages": [],
+  "models": [
+    {
+      "name": "2N3904",
+      "kind": {
+        "BJT": "NPN"
+      },
+      "source": "Builtin",
+      "provenance": {
+        "source": "Kessetsu built-in model registry",
+        "license": "legacy-provenance",
+        "version": "1.0.0",
+        "content_hash": "sha256:448aaceae0cea9304da542784d9a86c8ad1d82b45447df9f866be9121d6ec49b",
+        "simulator": "ngspice-35+"
+      }
+    },
+    {
+      "name": "BD139",
+      "kind": {
+        "BJT": "NPN"
+      },
+      "source": "Builtin",
+      "provenance": {
+        "source": "Kessetsu datasheet-anchored approximation (not a manufacturer model)",
+        "license": "Apache-2.0",
+        "version": "1.0.0",
+        "content_hash": "sha256:f8ea9fdadacdb95c3e3cf7a0586048a9a9ce4420664cc5f79c1477da93e7bc86",
+        "simulator": "ngspice-35+"
+      }
+    },
+    {
+      "name": "TIP31C",
+      "kind": {
+        "BJT": "NPN"
+      },
+      "source": "Builtin",
+      "provenance": {
+        "source": "Kessetsu datasheet-anchored approximation (not a manufacturer model)",
+        "license": "Apache-2.0",
+        "version": "1.0.0",
+        "content_hash": "sha256:fd1f3b8018bd0883317634a4c6c9f4359be5639649606df045d2784486b091ad",
+        "simulator": "ngspice-35+"
+      }
+    },
+    {
+      "name": "TIP32C",
+      "kind": {
+        "BJT": "PNP"
+      },
+      "source": "Builtin",
+      "provenance": {
+        "source": "Kessetsu datasheet-anchored approximation (not a manufacturer model)",
+        "license": "Apache-2.0",
+        "version": "1.0.0",
+        "content_hash": "sha256:ce57e4506e1b14061d94c49961816e3101db6605d231d5bf513c7e1fd6d85ea0",
+        "simulator": "ngspice-35+"
+      }
+    }
+  ]
+}
