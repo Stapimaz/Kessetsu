@@ -4,6 +4,10 @@ All notable changes are documented here. Kessetsu follows [Semantic Versioning](
 
 ## [Unreleased]
 
+## [1.7.0]
+
+Release 1.7.0 makes a PASS harder to fake and easier to trust. Human-owned test benches (`kess test design --bench bench.kess`) own the supplies, stimulus, load and limits while the design only supplies a module held to a DUT policy; structural ERC names nets without a DC path and voltage-source loops that Ngspice would otherwise "solve" with pseudo-transient artifacts; new `impedance` and `supply_power` metrics, datasheet-anchored `BC337`/`BD139`/`BD140`/`TIP31C`/`TIP32C` models and a Markdown `--report` cover a typical amplifier assignment end to end, demonstrated by a four-stage amplifier example that fresh AI agents designed through MCP in about five minutes. The website leads with checked results and separate paths for students and engineers.
+
 ### Human-owned test benches
 
 - **`kess test design.kess --bench bench.kess`** (and `bench`/`bench_path`/`bench_sha256` on MCP `kessetsu_test`): the evaluator's bench owns supplies, stimulus, load, analyses and assertions and names the design under test with a top-level `dut <Module>` line. The design file (or SPICE netlist with a `.SUBCKT`) only contributes modules and models; its own top-level statements are ignored (`KES-B004`).
