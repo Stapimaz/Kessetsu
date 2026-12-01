@@ -1,6 +1,7 @@
 import { Download, X } from 'lucide-react';
 import { useRef, useState } from 'react';
 import type { ExportArtifact, ExportDescriptor, ExportFormat } from '../domain';
+import { countEvent } from '../analytics';
 
 interface Props {
   enabled: boolean;
@@ -34,6 +35,7 @@ function downloadArtifact(artifact: ExportArtifact, filenameStem: string) {
   anchor.download = `${filenameStem}.${artifact.extension}`;
   anchor.click();
   URL.revokeObjectURL(url);
+  countEvent('export-downloaded');
 }
 
 export function ArtifactBar({ enabled, capabilities, message, filenameStem, onExport }: Props) {

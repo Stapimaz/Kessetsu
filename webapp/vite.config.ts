@@ -5,10 +5,21 @@ import { fileURLToPath, URL } from 'node:url'
 import { copyFileSync, mkdirSync } from 'node:fs'
 import { resolve } from 'node:path'
 
+// Optional anonymous counting (see src/analytics.ts): when the deployment
+// configures an endpoint, the CSP allows exactly that origin and nothing else.
+const countEndpoint = process.env.VITE_GOATCOUNTER_ENDPOINT?.trim() ?? ''
+const countOrigin = /^https:\/\/[a-z0-9.-]+\/count$/i.test(countEndpoint) ? new URL(countEndpoint).origin : ''
+
 export default defineConfig({
   base: process.env.KESSETSU_BASE_PATH ?? '/',
   plugins: [
     react(),
+    {
+      name: 'kessetsu-count-csp',
+      transformIndexHtml(html) {
+        return countOrigin ? html.replace("connect-src 'self' blob:", `connect-src 'self' blob: ${countOrigin}`) : html
+      },
+    },
     // @ts-ignore
     wasm(),
     {

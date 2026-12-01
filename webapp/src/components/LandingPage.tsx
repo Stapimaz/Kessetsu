@@ -1,6 +1,7 @@
 import { ArrowRight, Bot, Globe2, Terminal } from 'lucide-react';
 import { useEffect } from 'react';
 import productVersionSource from '../../../VERSION?raw';
+import { analyticsEnabled, countPage } from '../analytics';
 import '../landing.css';
 import '../home.css';
 import { BrandWordmark } from './BrandWordmark';
@@ -30,6 +31,7 @@ export function LandingPage() {
   useEffect(() => {
     document.documentElement.dataset.theme = 'dark';
     document.title = 'Kessetsu — Check whether a circuit meets its spec';
+    countPage('/');
   }, []);
 
   return (
@@ -196,7 +198,7 @@ export function LandingPage() {
       <footer className="landing-footer" role="contentinfo">
         <div>
           <strong>Kessetsu {productVersion}</strong>
-          <span>© 2026 Stapimaz · AGPL-3.0-only · No telemetry</span>
+          <span>© 2026 Stapimaz · AGPL-3.0-only · {analyticsEnabled ? 'Anonymous page counts, no cookies, never your circuits' : 'No telemetry'}</span>
         </div>
         <nav aria-label="Footer navigation">
           <a href={`${base}docs/`}>Docs</a>

@@ -16,6 +16,12 @@ All notable changes are documented here. Kessetsu follows [Semantic Versioning](
 - **`impedance(V(node[,ref]),I(source),frequency)`:** AC |V/I| using the branch current of a voltage source, inductor or controlled voltage source, for amplifier input impedance and (with a test source through a coupling capacitor) output impedance.
 - **`supply_power(V(supply),I(source)[,V(supply2),I(source2)][,start,stop])`:** total power delivered by one or two supplies; transient average when a transient exists, otherwise operating-point (quiescent) consumption.
 
+### Website
+
+- **New landing page:** leads with the job ("Know whether your circuit meets the spec"), shows the real bench result of the four-stage amplifier example and the op-amp shortcut it rejects, and offers separate paths for students (give your AI the assignment) and engineers (testbenches for analog circuits), a plain description of what is and is not checked, the browser workspace and the hand-off formats.
+- Requirement results say "passed" instead of "verified"; schematic connectivity, which is a real geometric proof, keeps "verified".
+- **Optional anonymous counting:** a deployment can set `GOATCOUNTER_ENDPOINT` to count page views and four milestones (editor opened, simulation succeeded, export downloaded, agent task copied) without cookies. Only a path or fixed event name is sent, never circuit content; Do Not Track and Global Privacy Control are honored; the CSP admits only that origin and the footer says whether counting is on. Disabled by default.
+
 ### Reports and examples
 
 - **`kess test --report report.md`** (MCP `report_path`): Markdown performance report with design and requirement SHA-256, simulator version, every check's limit, simulated value and status, an empty hand-calculation column, the device models used with provenance, and a scope note.

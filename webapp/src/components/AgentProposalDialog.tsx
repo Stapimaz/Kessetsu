@@ -39,6 +39,7 @@ import {
   type AgentStep,
 } from './AgentProposalParts';
 import './AgentProposalDialog.css';
+import { countEvent } from '../analytics';
 
 interface Props {
   open: boolean;
@@ -308,6 +309,7 @@ export function AgentProposalDialog({
     if (!serialized || !latestInputs.current.open) return;
     try {
       await navigator.clipboard.writeText(serialized);
+      countEvent('agent-task-copied');
       if (taskIsCurrent(requestId)) {
         setTaskCopied(true);
         setStatus('Task copied. Paste it into the AI agent you want to use.');

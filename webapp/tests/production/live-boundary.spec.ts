@@ -61,8 +61,21 @@ test('serves HTTPS, correctly typed cached assets, and a same-origin no-upload r
   await expect(page.getByTestId('simulation-summary')).toHaveAttribute('data-state', 'succeeded', { timeout: 90_000 });
   expect(requests.some((entry) => entry.url.endsWith('.wasm'))).toBe(true);
   expect(requests.some((entry) => /simulation\.worker-.*\.js$/.test(entry.url))).toBe(true);
-  expect(requests.filter((entry) => new URL(entry.url).origin !== origin)).toEqual([]);
-  expect(requests.filter((entry) => !['GET', 'HEAD'].includes(entry.method))).toEqual([]);
+  // The only permitted foreign request is the optional anonymous counter:
+  // a GoatCounter /count call carrying a page path or a fixed event name.
+  const countEvents = new Set(['editor-opened', 'simulation-succeeded', 'export-downloaded', 'agent-task-copied']);
+  const isAnonymousCount = (entry: { url: string; method: string }) => {
+    const url = new URL(entry.url);
+    if (!/^https:\/\/[a-z0-9-]+\.goatcounter\.com$/.test(url.origin) || url.pathname !== '/count') return false;
+    const keys = [...url.searchParams.keys()];
+    const page = url.searchParams.get('p') ?? '';
+    return ['GET', 'POST'].includes(entry.method)
+      && keys.every((key) => ['p', 'e', 'rnd'].includes(key))
+      && (countEvents.has(page) || /^\/[a-z0-9/-]*$/.test(page));
+  };
+  const local = requests.filter((entry) => !isAnonymousCount(entry));
+  expect(local.filter((entry) => new URL(entry.url).origin !== origin)).toEqual([]);
+  expect(local.filter((entry) => !['GET', 'HEAD'].includes(entry.method))).toEqual([]);
   expect(failures).toEqual([]);
   expect(pageErrors).toEqual([]);
 });
