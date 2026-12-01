@@ -239,7 +239,58 @@ kess test design.kess --requirements limits.kessreq \
   --format json --force
 ```
 
-External requirements use `kessetsu.requirements.v1`, allow only comments and `assert` statements, and are compiled by the same Core assertion semantics. The design must contain no inline assertions when `--requirements` is present; mixed ownership fails with `KES-R003`. JSON records the exact-byte SHA-256, count, and whether the caller pinned an expected digest. A mismatched or malformed digest fails with `KES-R004` before simulation. Keep the file or expected digest outside the design agent's write authority when tamper resistance matters.
+External requirements use `kessetsu.requirements.v1`, allow only comments and `assert` statements, and are compiled by the same Core assertion semantics. The design must contain no inline assertions when `--requirements` is present; mixed ownership fails with `KES-R003`. JSON records the exact-byte SHA-256, count, and whether the caller pinned an expected digest. A mismatched or malformed digest fails with `KES-R004` before simulation. Hashes identify exactly which file was used; they separate ownership for review and CI, they do not stop someone with write access from changing both the file and the expected digest.
+
+#### Human-owned benches (`--bench`)
+
+A `.kessreq` file fixes the limits, but the design still owns its supplies, input, load and analysis window. A bench moves all of that to the evaluator. The bench is an ordinary `.kess` circuit plus one top-level line naming the design under test:
+
+```kessetsu
+// bench.kess: owned by the evaluator
+dut Regulator
+net GND
+net VIN
+net VOUT
+source VS 12V
+resistor RLOAD 1k
+use Regulator U1
+connect VS.plus to VIN
+connect VS.minus to GND
+connect U1.vin to VIN
+connect U1.vout to VOUT
+connect U1.gnd to GND
+connect RLOAD.p1 to VOUT
+connect RLOAD.p2 to GND
+simulate op
+assert value(V(VOUT)) > 4.9V
+assert value(V(VOUT)) < 5.3V
+```
+
+```bash
+kess test design.kess --bench bench.kess --format json --force
+kess test design.cir --bench bench.kess --bench-sha256 <64 hex digits> --format json --force
+```
+
+The design file supplies `module Regulator(vin, vout, gnd) { ... }` and any `model`, `subcircuit`, `external_subcircuit` or `model_include` declarations. It may also be a SPICE netlist whose `.SUBCKT` becomes the module. Only those declarations are composed into the bench; the design's own top-level sources, analyses and assertions are ignored (`KES-B004`, info), so an agent can keep a scratch harness in the same file.
+
+Inside every instance of a `dut` module, the default policy forbids independent sources (`source`, `current_source`), ideal controlled sources (`vcvs`, `vccs`, `ccvs`, `cccs`), models declared by the design itself (`custom_model`), initial conditions on internal nets (`initial`) and non-positive resistor, capacitor or inductor values (`nonphysical_value`). Built-in models, exact-version packages and models declared in the bench remain usable, so a bench can supply vetted part models. Adjust the policy on the `dut` line:
+
+```kessetsu
+dut Regulator allow custom_model
+dut Amplifier forbid opamp
+dut Amplifier only resistor, capacitor, transistor, diode
+```
+
+`only` makes component kinds an allowlist; the non-component kinds keep their defaults unless allowed. Policy kinds are the component keywords plus `custom_model`, `initial` and `nonphysical_value`.
+
+| Code | Meaning |
+|---|---|
+| `KES-B001` | Bench or composition error: no `dut` line, malformed policy, DUT module missing from the design, defined by the bench, never instantiated, or missing a port the bench connects |
+| `KES-B002` | DUT policy violation, naming the component and instance |
+| `KES-B003` | `--bench-sha256` is malformed or does not match |
+| `KES-B004` | Informational: design top-level statements ignored |
+
+Diagnostics are attributed to their file with `[bench]` or `[design]` prefixes and that file's line numbers. JSON reports the bench under `requirements` with `schema_version: "kessetsu.bench.v1"`, the bench SHA-256, `design_sha256`, `dut_modules`, the assertion count and `hash_pinned`. `--bench` cannot be combined with `--requirements`. External model files referenced by either file resolve relative to the design file.
 
 Each assertion receives a deterministic `KES-Txxx` code in source order. Results are separated into `PASS`, `FAIL`, `ERROR`, and `SKIPPED`: an unmet threshold is `FAIL`; a missing measurement is `ERROR`; and an incomplete simulation produces `SKIPPED`. Unsupported metric names and invalid argument shapes are semantic `KES-C006` errors and never reach the simulator. If any non-passing assertion state exists, the command returns exit code `4`.
 

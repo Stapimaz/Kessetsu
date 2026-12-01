@@ -4,6 +4,18 @@ All notable changes are documented here. Kessetsu follows [Semantic Versioning](
 
 ## [Unreleased]
 
+### Human-owned test benches
+
+- **`kess test design.kess --bench bench.kess`** (and `bench`/`bench_path`/`bench_sha256` on MCP `kessetsu_test`): the evaluator's bench owns supplies, stimulus, load, analyses and assertions and names the design under test with a top-level `dut <Module>` line. The design file (or SPICE netlist with a `.SUBCKT`) only contributes modules and models; its own top-level statements are ignored (`KES-B004`).
+- **DUT policy (`KES-B002`):** inside every DUT instance, independent sources, ideal controlled sources, models declared by the design, initial conditions on internal nets and non-positive passive values are rejected by default. `allow`, `forbid` and `only` adjust the policy; built-in, package and bench-declared models stay usable.
+- Composition errors (`KES-B001`) cover missing `dut` lines, malformed policies, DUT modules missing from the design or defined by the bench, uninstantiated DUTs and ports the bench connects but the design lacks. `--bench-sha256` pins the bench (`KES-B003`). Diagnostics carry `[bench]`/`[design]` prefixes with that file's line numbers; JSON reports `kessetsu.bench.v1` with bench and design SHA-256.
+- Example: a "Zener regulator" design that forces 5.1 V with an ideal source passes an assertion-only `.kessreq`, but is rejected under a bench.
+
+### Diagnostics
+
+- **Non-positive passives (`KES-E016`, warning):** resistors, capacitors and inductors with zero or negative values.
+- **Simulator names in source terms:** Ngspice messages such as `check node v_v1#branch` now end with `[source: v_v1#branch = the branch current of source V1]`, covering user nets, automatic nets, element branches and nodes inside op-amp/device subcircuits.
+
 ### Structural ERC
 
 - **No DC path to ground (`KES-E010`):** nets that reach the rest of the circuit only through capacitors, current sources, MOSFET gates or controlled-source inputs are reported before simulation, with their source names and pins.

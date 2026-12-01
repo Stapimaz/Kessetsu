@@ -570,3 +570,26 @@ pub fn is_signal_pin(kind: &ComponentKind, pin: &str) -> bool {
         .iter()
         .any(|definition| definition.name == pin && definition.is_signal)
 }
+
+/// The `.kess` keyword that declares a component kind.
+pub fn source_keyword(kind: &ComponentKind) -> &'static str {
+    match kind {
+        ComponentKind::Resistor => "resistor",
+        ComponentKind::Capacitor => "capacitor",
+        ComponentKind::Inductor => "inductor",
+        ComponentKind::Diode => "diode",
+        ComponentKind::BJT(_) => "transistor",
+        ComponentKind::MOSFET(_) => "mosfet",
+        ComponentKind::JFET(_) => "jfet",
+        ComponentKind::Switch => "switch",
+        ComponentKind::OpAmp => "opamp",
+        ComponentKind::ExternalDevice(_) => "device",
+        ComponentKind::VoltageSource => "source",
+        ComponentKind::CurrentSource => "current_source",
+        ComponentKind::ModulePort => "module",
+        ComponentKind::Vcvs => "vcvs",
+        ComponentKind::Vccs => "vccs",
+        ComponentKind::Ccvs => "ccvs",
+        ComponentKind::Cccs => "cccs",
+    }
+}

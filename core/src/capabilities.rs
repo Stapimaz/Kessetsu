@@ -92,6 +92,7 @@ pub fn capability_manifest(cli_schema_version: &str) -> CapabilityManifest {
         ("assertions".into(), ASSERTION_SCHEMA_VERSION.into()),
         ("capabilities".into(), CAPABILITIES_SCHEMA_VERSION.into()),
         ("cli".into(), cli_schema_version.into()),
+        ("bench".into(), crate::bench::BENCH_SCHEMA_VERSION.into()),
         ("compile".into(), COMPILE_SCHEMA_VERSION.into()),
         ("compile_inputs".into(), INPUT_SCHEMA_VERSION.into()),
         ("experiments".into(), EXPERIMENT_SCHEMA.into()),
@@ -263,6 +264,11 @@ pub fn capability_manifest(cli_schema_version: &str) -> CapabilityManifest {
                 note: "Keep acceptance criteria outside the design agent's editable source.".into(),
             },
             WorkflowStep {
+                goal: "Test a design module inside a human-owned bench".into(),
+                command: "kess test design.kess --format json --bench bench.kess".into(),
+                note: "The bench owns sources, loads, analyses and assertions; the design only supplies the module named by its 'dut' line.".into(),
+            },
+            WorkflowStep {
                 goal: "Persist an engineering artifact".into(),
                 command: "kess export design.kess --target kicad --output design.kicad_sch".into(),
                 note: "Existing outputs require explicit --force; inspect returned capability and loss fields.".into(),
@@ -350,7 +356,7 @@ fn command_capabilities() -> Vec<CommandCapability> {
         ),
         (
             "test",
-            "Simulate and evaluate design-owned or external requirements",
+            "Simulate and evaluate design-owned, external or bench-owned requirements",
             true,
             true,
             "path_input_writes_adjacent;stdin_is_memory_only",

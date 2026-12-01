@@ -160,6 +160,20 @@ The Web explicitly accepts earlier v4–v8 source-share envelopes when compiling
 normally and still checks exact packages. Unknown/future schema versions are not generalized
 into an acceptance range. New shares identify the active compile schema.
 
+### Bench boundary
+
+`bench.rs` owns the pure `kessetsu.bench.v1` composition of a human-owned bench with an
+externally authored design. The bench is ordinary `.kess` source plus top-level
+`dut <Module> [allow|forbid|only kinds]` lines, which are extracted before parsing (the core
+grammar is unchanged). Composition parses both files, takes only the design's module, model,
+subcircuit, external-subcircuit and package declarations as complete parser-validated spans,
+ignores the design's top-level statements and checks the port contract. The composed source then
+crosses the normal `compile_source` pipeline; nothing bypasses Circuit IR. DUT policies are
+enforced on the compiled IR using each component's module `instance_path` and model provenance,
+so nested modules are covered. Diagnostics are remapped to bench/design line numbers. Native CLI
+and MCP own file reads and hash pinning; Core never reads files. Hashes identify inputs for review
+and CI; they are not a tamper-proofing mechanism against a party who can write both files.
+
 ## 3. Workflow and Adapter Boundaries
 
 ### Agent-proposal boundary
@@ -439,6 +453,7 @@ manufacturability. The additive IR field advances the compile report contract to
 | KES-E013 | Error | Duplicate initial condition for a net |
 | KES-E014 | Error | Initial condition on an undeclared or unconnected net |
 | KES-E015 | Error | Initial condition on ground or with a non-finite voltage |
+| KES-E016 | Warning | Resistor, capacitor or inductor with a non-positive value |
 
 Structural checks (`KES-E010`..`KES-E012`) run only when no other ERC error exists. Their DC
 model is fixed per component kind: resistors, diodes, switch conduction paths, inductors and

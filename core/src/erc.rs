@@ -314,6 +314,28 @@ pub fn check_rules(circuit: &CircuitIR, graph: &NetlistGraph) -> Vec<ErcDiagnost
         }
     }
 
+    // 8b. Physical resistors, capacitors and inductors are positive (KES-E016).
+    // Negative values simulate, but they inject energy no real part provides.
+    for comp in &circuit.components {
+        if matches!(
+            comp.kind,
+            ComponentKind::Resistor | ComponentKind::Capacitor | ComponentKind::Inductor
+        ) && let ComponentParams::TwoPinPassive { value } = &comp.parameters
+            && value.value <= 0.0
+        {
+            errors.push(ErcDiagnostic {
+                code: "KES-E016".to_string(),
+                severity: Severity::Warning,
+                message: format!(
+                    "{} has a non-positive value ({}); physical resistors, capacitors and inductors are positive, and a negative element can supply energy no real part provides.",
+                    comp.id, value.value
+                ),
+                component: Some(comp.id.clone()),
+                pin: None,
+            });
+        }
+    }
+
     // 9. Structural solvability (KES-E010..E012). Only meaningful for an
     // otherwise valid graph: undeclared parts, floating pins or ambiguous
     // grounds would make these findings redundant noise.
