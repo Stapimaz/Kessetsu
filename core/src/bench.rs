@@ -288,6 +288,10 @@ fn extract_policies(bench: &str) -> Result<(String, Vec<DutPolicy>), Vec<Diagnos
 /// Combines a human-owned bench with the module and model declarations of a
 /// design. The design's top-level statements are ignored.
 pub fn compose_bench(bench: &str, design: &str) -> Result<BenchComposition, Vec<Diagnostic>> {
+    // Identities hash the exact bytes supplied; parsing ignores a UTF-8 BOM.
+    let (bench_sha256, design_sha256) = (sha256(bench), sha256(design));
+    let bench = crate::parser::strip_bom(bench);
+    let design = crate::parser::strip_bom(design);
     let (bench_source, policies) = extract_policies(bench)?;
     let bench_program =
         parse_program(&bench_source).map_err(|error| vec![parse_failure("bench", error)])?;
@@ -471,8 +475,8 @@ pub fn compose_bench(bench: &str, design: &str) -> Result<BenchComposition, Vec<
 
     Ok(BenchComposition {
         source,
-        bench_sha256: sha256(bench),
-        design_sha256: sha256(design),
+        bench_sha256,
+        design_sha256,
         policies,
         design_models,
         notes,

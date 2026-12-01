@@ -107,6 +107,11 @@ pub fn resolve_program_models_with_resources(
     Ok(library)
 }
 
+/// Every built-in model, in registry order (for discovery and documentation).
+pub fn builtin_model_catalog() -> Vec<ModelRef> {
+    builtin_models()
+}
+
 pub fn builtin_model(name: &str) -> Option<ModelRef> {
     builtin_models()
         .into_iter()

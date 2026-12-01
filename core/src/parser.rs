@@ -8,7 +8,14 @@ pub struct KessetsuParser;
 pub const MAX_SOURCE_BYTES: usize = 8 * 1024 * 1024;
 pub const MAX_SOURCE_STATEMENTS: usize = 100_000;
 
+/// Removes a leading UTF-8 byte-order mark. Windows tools (for example
+/// PowerShell 5 `Set-Content -Encoding utf8`) write one; it is not source.
+pub fn strip_bom(input: &str) -> &str {
+    input.strip_prefix('\u{feff}').unwrap_or(input)
+}
+
 pub fn parse_program(input: &str) -> Result<Program, pest::error::Error<Rule>> {
+    let input = strip_bom(input);
     if input.len() > MAX_SOURCE_BYTES {
         // Do not retain/render an oversized input line inside the diagnostic itself.
         return Err(pest::error::Error::new_from_pos(
