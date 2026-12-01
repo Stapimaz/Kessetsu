@@ -647,15 +647,39 @@ fn check_structure(circuit: &CircuitIR, graph: &NetlistGraph, errors: &mut Vec<E
         }
     }
 
+    // Module ports are virtual aliases; naming them explains the usual cause
+    // of a dangling net: an instance port left unconnected by its caller.
+    let mut port_aliases: HashMap<NetId, Vec<String>> = HashMap::new();
+    for comp in &circuit.components {
+        if let ComponentParams::ModulePort { pins, .. } = &comp.parameters {
+            for pin in pins {
+                if let Some(net) = graph.get_net(&comp.id, pin) {
+                    port_aliases
+                        .entry(net)
+                        .or_default()
+                        .push(format!("{}.{pin}", comp.id));
+                }
+            }
+        }
+    }
+
     for (net, pins) in &net_pins {
         if *net != NetId::GROUND && pins.len() == 1 {
-            errors.push(ErcDiagnostic {
-                code: "KES-E012".to_string(),
-                severity: Severity::Warning,
-                message: format!(
+            let message = match port_aliases.get(net) {
+                Some(ports) => format!(
+                    "Dangling net: module port {} reaches only {}; connect the port where the module is used.",
+                    ports.join(", "),
+                    pins[0]
+                ),
+                None => format!(
                     "Dangling net: {} touches only one component pin; nothing else uses it.",
                     describe_net(circuit, graph, *net, pins)
                 ),
+            };
+            errors.push(ErcDiagnostic {
+                code: "KES-E012".to_string(),
+                severity: Severity::Warning,
+                message,
                 component: pins[0].split('.').next().map(str::to_string),
                 pin: Some(graph.get_net_name(*net)),
             });

@@ -320,3 +320,38 @@ fn shipped_examples_have_no_structural_findings() {
         "expected the shipped example corpus, found {checked}"
     );
 }
+
+#[test]
+fn unconnected_module_port_is_named_in_the_dangling_warning() {
+    let report = compile(
+        "\
+module divider(top, bottom) {
+  resistor RT 10k
+  resistor RB 10k
+  connect top to RT.p1
+  connect RT.p2 to RB.p1
+  connect RB.p2 to bottom
+}
+net GND
+net VIN
+source V1 5V
+use divider DIV1
+connect V1.plus to VIN
+connect V1.minus to GND
+connect DIV1.top to VIN
+simulate op
+",
+    );
+    let warnings: Vec<_> = report
+        .diagnostics
+        .iter()
+        .filter(|d| d.code == "KES-E012")
+        .map(|d| d.message.as_str())
+        .collect();
+    assert_eq!(warnings.len(), 1, "{:?}", report.diagnostics);
+    assert!(
+        warnings[0].contains("module port DIV1.bottom"),
+        "{}",
+        warnings[0]
+    );
+}
