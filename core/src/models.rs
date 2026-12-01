@@ -1149,6 +1149,35 @@ fn builtin_models() -> Vec<ModelRef> {
             ComponentKind::BJT(BJTPolarity::PNP),
             ".model BC557 PNP (IS=1.05e-14 BF=330 NF=0.9908 VAF=38.3 IKF=0.1 ISE=5.03e-14 NE=1.529 BR=11.1 NR=1.003 VAR=20 IKR=0.047 ISC=1e-13 NC=1.2 RB=0.6 RE=0.6 RC=0.3 CJE=12p VJE=0.65 MJE=0.33 CJC=6p VJC=0.55 MJC=0.4 TF=0.6n TR=55n)",
         ),
+        // Kessetsu-authored Gummel-Poon approximations fitted to public
+        // datasheet anchors (hFE ranges, VBE(on) and VCE(sat) limits). They
+        // carry the part names students select, but are not manufacturer
+        // models: fT, thermal behavior and ratings are not modeled or enforced.
+        datasheet_anchored_model(
+            "BD139",
+            ComponentKind::BJT(BJTPolarity::NPN),
+            ".model BD139 NPN (IS=1e-12 BF=150 NF=1 VAF=100 IKF=0.6 ISE=1e-13 NE=1.5 BR=5 NR=1 IKR=0.2 RB=1 RE=0.05 RC=0.1 CJE=150p VJE=0.75 MJE=0.33 CJC=40p VJC=0.6 MJC=0.4 TF=1n TR=100n XTB=1.5 EG=1.11 XTI=3)",
+        ),
+        datasheet_anchored_model(
+            "BD140",
+            ComponentKind::BJT(BJTPolarity::PNP),
+            ".model BD140 PNP (IS=1e-12 BF=150 NF=1 VAF=100 IKF=0.6 ISE=1e-13 NE=1.5 BR=5 NR=1 IKR=0.2 RB=1 RE=0.05 RC=0.1 CJE=150p VJE=0.75 MJE=0.33 CJC=60p VJC=0.6 MJC=0.4 TF=1.2n TR=100n XTB=1.5 EG=1.11 XTI=3)",
+        ),
+        datasheet_anchored_model(
+            "TIP31C",
+            ComponentKind::BJT(BJTPolarity::NPN),
+            ".model TIP31C NPN (IS=2e-12 BF=80 NF=1 VAF=100 IKF=1.5 ISE=1e-12 NE=1.6 BR=5 NR=1 IKR=0.5 RB=2 RE=0.05 RC=0.15 CJE=400p VJE=0.75 MJE=0.33 CJC=100p VJC=0.6 MJC=0.4 TF=20n TR=500n XTB=1.5 EG=1.11 XTI=3)",
+        ),
+        datasheet_anchored_model(
+            "TIP32C",
+            ComponentKind::BJT(BJTPolarity::PNP),
+            ".model TIP32C PNP (IS=2e-12 BF=80 NF=1 VAF=100 IKF=1.5 ISE=1e-12 NE=1.6 BR=5 NR=1 IKR=0.5 RB=2 RE=0.05 RC=0.15 CJE=400p VJE=0.75 MJE=0.33 CJC=150p VJC=0.6 MJC=0.4 TF=25n TR=500n XTB=1.5 EG=1.11 XTI=3)",
+        ),
+        datasheet_anchored_model(
+            "BC337",
+            ComponentKind::BJT(BJTPolarity::NPN),
+            ".model BC337 NPN (IS=4e-14 BF=300 NF=1 VAF=100 IKF=0.6 ISE=5e-14 NE=1.4 BR=10 NR=1 IKR=0.1 RB=5 RE=0.1 RC=0.2 CJE=40p VJE=0.75 MJE=0.33 CJC=12p VJC=0.6 MJC=0.4 TF=1.2n TR=20n XTB=1.5 EG=1.11 XTI=3)",
+        ),
         verified_device_model(
             "KESSETSU_POWER_NPN_V1",
             ComponentKind::BJT(BJTPolarity::NPN),
@@ -1346,6 +1375,20 @@ fn versioned_device_model(
         "Kessetsu built-in model registry".to_string(),
         "legacy-provenance".to_string(),
         version.to_string(),
+    )
+}
+
+fn datasheet_anchored_model(name: &str, kind: ComponentKind, directive: &str) -> ModelRef {
+    model_ref(
+        name,
+        kind,
+        ModelSource::Builtin,
+        ModelDefinition::Device {
+            directive: directive.to_string(),
+        },
+        "Kessetsu datasheet-anchored approximation (not a manufacturer model)".to_string(),
+        "Apache-2.0".to_string(),
+        "1.0.0".to_string(),
     )
 }
 

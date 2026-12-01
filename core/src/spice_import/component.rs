@@ -292,8 +292,14 @@ pub(crate) fn parse_component(
                 None => {
                     let model = model_field.clone();
                     let polarity = match model.to_ascii_uppercase().as_str() {
-                        "2N3906" | "BC557" | "KESSETSU_POWER_PNP_V1" => "pnp",
-                        "2N3904" | "2N2222" | "BC547" | "KESSETSU_POWER_NPN_V1" => "npn",
+                        "2N3906" | "BC557" | "BD140" | "TIP32C" | "KESSETSU_POWER_PNP_V1" => "pnp",
+                        "2N3904"
+                        | "2N2222"
+                        | "BC547"
+                        | "BC337"
+                        | "BD139"
+                        | "TIP31C"
+                        | "KESSETSU_POWER_NPN_V1" => "npn",
                         _ => {
                             return Err(format!(
                                 "BJT model '{model}' is neither built in nor defined by an inline .model NPN/PNP card"
