@@ -6,6 +6,7 @@ use kessetsu_core::{
     CompileOptions,
     bench::compose_bench,
     compile_source,
+    report::{ReportContext, markdown_report},
     sim_result::{AssertionStatus, evaluate_assertions},
     simulation::{CancellationToken, NgspiceRunner, SimulationRequest, SimulationRunner},
 };
@@ -57,6 +58,25 @@ fn reference_design_passes_every_bench_requirement() {
         .collect();
     assert!(failing.is_empty(), "{failing:#?}");
     assert_eq!(assertions.summary.passed, 11);
+
+    let markdown = markdown_report(
+        &ReportContext {
+            design: "reference_design.kess",
+            design_sha256: &composition.design_sha256,
+            requirement_authority: "bench `bench.kess`",
+            simulator_version: &simulation.simulator.version,
+            kessetsu_version: "test",
+        },
+        circuit,
+        &assertions,
+    );
+    assert!(
+        markdown.contains("**Result:** 11 of 11 checks passed"),
+        "{markdown}"
+    );
+    assert!(markdown.contains("| KES-T005 | `output_power(V(OUT),RL,10ms,20ms)` | >= 2 W |"));
+    assert!(markdown.contains("| `TIP31C` | Kessetsu datasheet-anchored approximation"));
+    assert!(markdown.contains("## Scope"));
 }
 
 #[test]

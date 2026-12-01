@@ -476,6 +476,20 @@ struct TestCommand {
     /// Require the bench file to match this SHA-256 digest
     #[arg(long, requires = "bench")]
     bench_sha256: Option<String>,
+
+    /// Write a Markdown performance report (checks, limits, simulated values)
+    #[arg(long)]
+    report: Option<PathBuf>,
+}
+
+/// Where and how `kess test --report` writes its Markdown report.
+struct ReportRequest {
+    path: PathBuf,
+    source_path: PathBuf,
+    force: bool,
+    design: String,
+    design_sha256: String,
+    authority: String,
 }
 
 #[derive(Clone, Copy, ValueEnum, PartialEq, Eq)]
@@ -854,6 +868,10 @@ fn run(cli: Cli) -> i32 {
             );
             return 2;
         }
+    };
+    let original_design_sha256 = {
+        use sha2::Digest;
+        format!("sha256:{:x}", sha2::Sha256::digest(source.as_bytes()))
     };
     let mut import_notes = Vec::new();
     let source = if resolve_input_language(cli.input, source_path, &source) == InputLanguage::Spice
@@ -1274,6 +1292,44 @@ fn run(cli: Cli) -> i32 {
         );
     }
 
+    let report_request = match &cli.command {
+        Commands::Test(test) => test.report.as_ref().map(|path| {
+            let file_name = |path: &Path| {
+                path.file_name()
+                    .and_then(|name| name.to_str())
+                    .unwrap_or("input")
+                    .to_string()
+            };
+            let authority = match (&test.bench, &requirements) {
+                (Some(bench_path), Some(identity)) => {
+                    format!("bench `{}` ({})", file_name(bench_path), identity.sha256)
+                }
+                (None, Some(identity)) => format!(
+                    "requirements `{}` ({})",
+                    test.requirements
+                        .as_deref()
+                        .map(file_name)
+                        .unwrap_or_default(),
+                    identity.sha256
+                ),
+                _ => "inline assertions in the design".to_string(),
+            };
+            ReportRequest {
+                path: path.clone(),
+                source_path: source_path.to_path_buf(),
+                force: test.output.force,
+                design: if source_is_stdin {
+                    "stdin".to_string()
+                } else {
+                    file_name(source_path)
+                },
+                design_sha256: original_design_sha256.clone(),
+                authority,
+            }
+        }),
+        _ => None,
+    };
+
     run_assertions(
         &cli.format,
         command,
@@ -1283,6 +1339,7 @@ fn run(cli: Cli) -> i32 {
         &spice,
         &external_resources,
         requirements,
+        report_request,
     )
 }
 
@@ -2482,6 +2539,7 @@ fn run_assertions(
     spice: &str,
     external_resources: &ExternalModelResources,
     requirements: Option<JsonRequirements>,
+    report_request: Option<ReportRequest>,
 ) -> i32 {
     if *format == Format::Human
         && let Some(requirements) = &requirements
@@ -2594,19 +2652,71 @@ fn run_assertions(
         print_part_stress_report(&evaluate_part_stress(circuit, &simulation));
     }
 
+    let mut report_artifact = None;
+    if let Some(request) = &report_request {
+        let markdown = kessetsu_core::report::markdown_report(
+            &kessetsu_core::report::ReportContext {
+                design: &request.design,
+                design_sha256: &request.design_sha256,
+                requirement_authority: &request.authority,
+                simulator_version: &simulation.simulator.version,
+                kessetsu_version: env!("CARGO_PKG_VERSION"),
+            },
+            circuit,
+            &assertion_report,
+        );
+        match write_artifact(
+            &request.source_path,
+            &request.path,
+            markdown.as_bytes(),
+            request.force,
+        ) {
+            Ok(()) => {
+                if *format == Format::Human {
+                    println!("[INFO] Report written to {}", request.path.display());
+                }
+                report_artifact = Some(plain_json_artifact(
+                    "test_report",
+                    request.path.display().to_string(),
+                ));
+            }
+            Err(diagnostic) => {
+                report.diagnostics.push(*diagnostic);
+                emit_with_requirements(
+                    format,
+                    command,
+                    includes,
+                    "error",
+                    report,
+                    spice_file,
+                    Some(simulation),
+                    Some(assertion_report),
+                    requirements,
+                );
+                return 2;
+            }
+        }
+    }
+
     let status = if all_passed { "success" } else { "test_failed" };
     if *format == Format::Json {
-        emit_with_requirements(
-            format,
+        let mut output = build_json_output(
             command,
             includes,
             status,
-            report,
+            &report,
             spice_file,
-            Some(simulation),
+            Some(&simulation),
             Some(assertion_report),
             requirements,
         );
+        output.artifacts.extend(report_artifact);
+        match serde_json::to_string_pretty(&output) {
+            Ok(json) => println!("{json}"),
+            Err(error) => {
+                eprintln!("[ERROR] Could not serialize {CLI_SCHEMA_VERSION} JSON output: {error}")
+            }
+        }
     } else if all_passed {
         println!("\n[SUCCESS] All assertions passed.");
     } else {
