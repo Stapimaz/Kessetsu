@@ -4,6 +4,14 @@ All notable changes are documented here. Kessetsu follows [Semantic Versioning](
 
 ## [Unreleased]
 
+### Structural ERC
+
+- **No DC path to ground (`KES-E010`):** nets that reach the rest of the circuit only through capacitors, current sources, MOSFET gates or controlled-source inputs are reported before simulation, with their source names and pins.
+- **Voltage-defined loops (`KES-E011`):** loops of voltage sources, inductors, controlled-source outputs or current-sense branches (for example two unequal sources in parallel, or a DC source directly across an inductor) and shorted inductors are reported with the loop members.
+- **Dangling nets (`KES-E012`, warning):** nets touching a single component pin.
+- Ngspice can return values for these topologies through its pseudo-transient fallback, but they are ramp artifacts (1 mA into an isolated 1 µF reads 10 mV; 5 V across 1 mH reads 50 mA). Findings are errors when an analysis reports DC values or AC linearizes nonlinear devices around the undefined bias, and warnings for linear AC-only or `uic` transient circuits. `initial V(net)` provides a DC reference for its net.
+- **Changed codes:** initial-condition diagnostics now use dedicated codes instead of reused ones: duplicate `KES-E013` (was `KES-E001`), unknown net `KES-E014` (was `KES-E002`), ground or non-finite value `KES-E015` (was `KES-C001`).
+
 ## [1.6.0] - 2026-11-15
 
 Release 1.6.0 adds interactive schematic `ΔV`/`I`/`P` probing and `-10%`/`+10%` quick-tweak with auto-rerun, zero-click auto-simulate on load, a redesigned `/install/` MCP vs CLI onboarding experience, clickable `kess share` / `kessetsu_share_link` URLs, `non-inverting-opamp` and `zener-regulator` calculators, differential `V(A, B)` probes, `freq`/`period`/`duty_cycle`/`thd`/`initial`/flexible `pwl` support, 13 built-in semiconductor and op-amp models, diode pin aliases, and unified multi-step `WorkflowDialog` wizards.

@@ -8,6 +8,14 @@ Check the reported line/column against [language reference](../reference/languag
 
 Verify names, pin identifiers, physical units, one unambiguous `GND`, and that every required component pin is connected. Raw SPICE directives and unversioned model packages are intentionally rejected.
 
+Structural findings explain why a simulator would fail or return meaningless numbers:
+
+- `KES-E010` **No DC path to ground:** the named net reaches the rest of the circuit only through capacitors, current sources, MOSFET gates or controlled-source inputs. Add a DC path (for example a 1 MΩ resistor to `GND` or a bias divider). For a transient-only integrator, use `simulate tran ... uic` or `initial V(net) = ...`.
+- `KES-E011` **Voltage-defined loop:** the listed voltage sources, inductors or controlled-source outputs form a closed loop, which over-determines the loop voltage at DC. Add series resistance (a source or winding resistance) or remove one branch.
+- `KES-E012` **Dangling net (warning):** a net touches only one component pin, which is usually an unfinished connection.
+
+Ngspice can sometimes "solve" these topologies through a pseudo-transient fallback, but the values are numerical artifacts. Kessetsu reports the topology instead of passing those numbers to your assertions.
+
 For external subcircuits, `KES-C014` means the typed metadata, path, or compatibility value is invalid; `KES-C015` means the declared resource bytes were not supplied; `KES-C016` means their SHA-256 differs from the declaration; and `KES-C017` means the file is not valid UTF-8 or does not contain exactly one matching `.SUBCKT` entry with the declared terminal count. Native CLI commands resolve resources relative to a file-based `.kess` source; stdin cannot bind these files. On Web, select the exact local file in **View → Circuit details…**. Browser-incompatible models need the CLI. No generic model is substituted. See the [model catalog](../reference/model-catalog.md).
 
 ## Installed on Windows, but the agent cannot find `kess`

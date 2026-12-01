@@ -2886,9 +2886,16 @@ mod tests {
             voltage_expr: "1V".to_string(),
         });
         let diags = check_rules(&ir, &graph);
-        assert!(diags.iter().any(|d| d.code == "KES-E001"));
-        assert!(diags.iter().any(|d| d.code == "KES-E002"));
-        assert!(diags.iter().any(|d| d.code == "KES-C001"));
+        // Duplicate, unknown-net and invalid-target initial conditions have
+        // dedicated codes instead of reusing declaration/semantic codes.
+        assert!(diags.iter().any(|d| d.code == "KES-E013"));
+        assert!(diags.iter().any(|d| d.code == "KES-E014"));
+        assert!(diags.iter().any(|d| d.code == "KES-E015"));
+        assert!(
+            !diags
+                .iter()
+                .any(|d| matches!(d.code.as_str(), "KES-E001" | "KES-E002" | "KES-C001"))
+        );
     }
 
     #[test]

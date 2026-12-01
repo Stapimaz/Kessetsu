@@ -433,6 +433,22 @@ manufacturability. The additive IR field advances the compile report contract to
 | KES-E007 | Error | Multiple user names for one physical net |
 | KES-E008 | Error | Multiple independent ground candidates |
 | KES-E009 | Error | Duplicate net declaration |
+| KES-E010 | Error/Warning | Net group without any DC path to ground |
+| KES-E011 | Error/Warning | Loop of voltage-defined branches (voltage sources, inductors, controlled-source outputs, current-sense branches) or a shorted inductor |
+| KES-E012 | Warning | Dangling net touching only one component pin |
+| KES-E013 | Error | Duplicate initial condition for a net |
+| KES-E014 | Error | Initial condition on an undeclared or unconnected net |
+| KES-E015 | Error | Initial condition on ground or with a non-finite voltage |
+
+Structural checks (`KES-E010`..`KES-E012`) run only when no other ERC error exists. Their DC
+model is fixed per component kind: resistors, diodes, switch conduction paths, inductors and
+voltage-defined branches conduct; capacitors, current sources, MOSFET gates and controlled-source
+inputs do not; op-amp and external-device pins are opaque and assumed to provide their own
+reference; an `initial` condition references its net. Ngspice may "solve" such topologies through
+its pseudo-transient fallback, but the result is a ramp artifact, not a DC solution. Findings are
+errors when an analysis reports DC values (OP, DC sweep, transient without `uic`) or when AC
+linearizes nonlinear devices around that undefined bias; linear AC-only and `uic` transient
+circuits receive warnings.
 
 ### Runtime Diagnostics
 
