@@ -10,4 +10,4 @@ Do not open a public issue for an exploitable vulnerability. Use GitHub's privat
 
 ## Data boundary
 
-Web Hub compiles, simulates, exports and compresses share links in the browser. The first release has no accounts, analytics, error telemetry or project-storage API. A circuit is disclosed only when the user deliberately shares its URL fragment or downloaded artifact. Browser/runtime limitations and third-party notices remain documented in the repository.
+Web Hub compiles, simulates, exports and compresses share links in the browser. It has no accounts, error telemetry or project-storage API. A deployment may enable optional cookieless page and milestone counts (GoatCounter): only a page path or a fixed event name such as `simulation-succeeded` is sent, never circuit source, models, results or user input, and Do Not Track / Global Privacy Control are honored. The footer states whether counting is enabled. A circuit is disclosed only when the user deliberately shares its URL fragment or downloaded artifact. Browser/runtime limitations and third-party notices remain documented in the repository.

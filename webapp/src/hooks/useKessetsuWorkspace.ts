@@ -39,6 +39,7 @@ import {
   type DocumentRevision,
 } from '../document';
 import { BrowserSimulationRunner, SimulationCancelledError } from '../simulation/browserRunner';
+import { countEvent } from '../analytics';
 import type { BrowserEvaluation, BrowserSimulationPlan } from '../simulation/types';
 import { assertSharedPackages, decodeShareFragment, encodeShareFragment, type ShareEnvelope } from '../share';
 
@@ -645,6 +646,7 @@ export function useKessetsuWorkspace() {
         simulationState: 'succeeded',
         simulationMessage: `${evaluation.simulation.datasets.length} analyses completed`,
       }));
+      countEvent('simulation-succeeded');
     } catch (error: unknown) {
       if (revision !== revisionRef.current) return;
       if (error instanceof SimulationCancelledError) {

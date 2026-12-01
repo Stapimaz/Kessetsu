@@ -48,6 +48,9 @@ jobs:
         working-directory: webapp
         env:
           KESSETSU_BASE_PATH: /
+          # Optional anonymous counting; empty (disabled) unless the repository
+          # variable is set, e.g. https://kessetsu.goatcounter.com/count
+          VITE_GOATCOUNTER_ENDPOINT: ${{ vars.GOATCOUNTER_ENDPOINT }}
         run: npm run build
       - name: Verify runtime integrity and licenses
         working-directory: webapp

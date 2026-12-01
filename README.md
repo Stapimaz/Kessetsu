@@ -204,7 +204,7 @@ npm.cmd run build
 - Generated output does not replace physical validation or engineering review.
 - Embedded-runtime provenance and licensing notes live in the [Ngspice runtime README](core/tools/ngspice/README.md).
 - Kessetsu targets schematic-level analog/mixed-signal work; it does not provide PCB layout/DRC, RF/EM, thermal/reliability or laboratory validation. Tolerance/Monte Carlo studies describe the selected models and declared distributions, not production yield.
-- [SECURITY.md](SECURITY.md) defines vulnerability reporting. The browser runs locally without telemetry; released versions and download checksums remain immutable.
+- [SECURITY.md](SECURITY.md) defines vulnerability reporting. The browser runs circuits locally and never sends their contents; the site may count anonymous page views without cookies; released versions and download checksums remain immutable.
 
 ## License
 

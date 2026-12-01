@@ -1,6 +1,7 @@
 import { lazy, Suspense, useEffect, useState } from 'react';
 import { LandingPage } from './components/LandingPage';
 import { PageLoadBoundary } from './components/PageLoadBoundary';
+import { countEvent, countPage } from './analytics';
 
 const WorkspaceApp = lazy(async () => {
   const module = await import('./components/WorkspaceApp');
@@ -49,6 +50,11 @@ function App() {
     globalThis.addEventListener('hashchange', updateView);
     return () => globalThis.removeEventListener('hashchange', updateView);
   }, []);
+
+  useEffect(() => {
+    if (view === 'workspace') countEvent('editor-opened');
+    else if (view !== 'landing') countPage(globalThis.location.pathname);
+  }, [view]);
 
   if (view === 'landing') return <LandingPage />;
 
