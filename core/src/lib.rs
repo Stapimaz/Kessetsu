@@ -35,6 +35,7 @@ pub mod share;
 pub mod sim_result;
 pub mod simulation;
 pub mod simulation_parser;
+pub mod simulator_names;
 pub mod spice_import;
 pub mod stress;
 pub mod tools;
