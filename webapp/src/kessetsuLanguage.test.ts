@@ -287,7 +287,7 @@ describe('Kessetsu editor language support', () => {
 
       for (const expected of [
         'LED_RED', 'LED_GREEN', 'LED_BLUE', 'LED_WHITE', '1N5819', '1N4733A', 'BZX84C3V3', 'BZX84C5V1', 'BZX84C12',
-        'BC547', 'BC557', 'KESSETSU_POWER_NPN_V1', 'KESSETSU_POWER_PNP_V1',
+        'BC547', 'BC557', 'BC337', 'BD139', 'BD140', 'TIP31C', 'TIP32C', 'KESSETSU_POWER_NPN_V1', 'KESSETSU_POWER_PNP_V1',
         '2N7000', 'BSS84', 'IRF9540', 'KESSETSU_PMOS_V1',
         'J201', '2N5457', 'J2N5457', '2N5460',
         'KESSETSU_OPAMP_V1', 'KESSETSU_OPAMP_V2', 'LM358', 'TL072',
@@ -295,7 +295,7 @@ describe('Kessetsu editor language support', () => {
         expect(BUILTIN_MODELS.some((m) => m.name === expected)).toBe(true);
         expect(hoverDocumentation.get(expected)).toBeTruthy();
       }
-      expect(BUILTIN_MODELS).toHaveLength(32);
+      expect(BUILTIN_MODELS).toHaveLength(37);
 
       const sourceDoc = COMPONENT_TYPES.find((c) => c.label === 'source')?.documentation ?? '';
       const currDoc = COMPONENT_TYPES.find((c) => c.label === 'current_source')?.documentation ?? '';

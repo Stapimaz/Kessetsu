@@ -351,6 +351,11 @@ Ngspice integration uses a repository/release sidecar on Windows and the `KESSET
 | 2N2222 | BJT NPN | Built in |
 | BC547 | BJT NPN | Built in |
 | BC557 | BJT PNP | Built in |
+| BC337 | BJT NPN (800 mA) | Datasheet-anchored built in |
+| BD139 | BJT NPN (1.5 A, 80 V) | Datasheet-anchored built in |
+| BD140 | BJT PNP (1.5 A, 80 V) | Datasheet-anchored built in |
+| TIP31C | BJT NPN (3 A, 100 V) | Datasheet-anchored built in |
+| TIP32C | BJT PNP (3 A, 100 V) | Datasheet-anchored built in |
 | KESSETSU_POWER_NPN_V1 | Generic power BJT NPN | Verified built in |
 | KESSETSU_POWER_PNP_V1 | Generic power BJT PNP | Verified built in |
 | 1N4148 | Diode | Built in |
@@ -378,7 +383,7 @@ Ngspice integration uses a repository/release sidecar on Windows and the `KESSET
 | LM358 | Op-amp subcircuit (asymmetric rail headroom, GBW=1MHz, SR=0.5V/us) | Built in |
 | TL072 | Op-amp subcircuit (JFET-input, symmetric headroom, GBW=3MHz, SR=13V/us) | Built in |
 
-Default built-ins are `2N3904`/`2N3906` for BJTs, `2N5457` (with alias `J2N5457`) for JFETs, `IRF540` for MOSFETs, `1N4148` for diodes, `KESSETSU_SW_V1` for switches, and `KESSETSU_OPAMP_V1` for op-amps. Built-in Zener breakdown diodes (`1N4733A`, `BZX84C3V3`, `BZX84C5V1`, `BZX84C12`), Schottky (`1N5819`), and indicator LEDs (`LED_RED`, `LED_GREEN`, `LED_BLUE`, `LED_WHITE`) provide characterized breakdown and forward behavior. Built-in generic JFET models (`2N5457`/`J2N5457`, `J201`, and `2N5460`) provide characterized pinch-off and transconductance behavior, alongside 31 distinct built-in models (32 model names including `J2N5457`). `1N4148`/`1N4007` carry provenance version `1.0.1`; this does not establish manufacturer fidelity or enforce device ratings. Exact packaged models are unchanged. `KESSETSU_*` models are Kessetsu's own open-licensed generic verification models; they are not claimed to match a specific manufacturer's data sheet. `KESSETSU_PMOS_V1` has provenance version `1.0.1` and uses portable Ngspice `MOS1` parameters. `KESSETSU_SW_V1` has provenance version `1.0.0` and implements a voltage-controlled switch with `vt=0.5 vh=0 ron=1 roff=1Meg`. `KESSETSU_OPAMP_V1` has provenance version `1.1.0` and connects to `vcc` and `vee` to enforce anti-windup supply-rail output clamping (with safe symmetric clamping when `V(vcc) <= V(vee)`). `KESSETSU_OPAMP_V2` has provenance version `1.0.0` and models `gain=200k`, `bandwidth=1MHz`, 1 V rail headroom, 0.5 V/µs slew rate (`500k` V/s), and 50 Ω linear output resistance.
+Default built-ins are `2N3904`/`2N3906` for BJTs, `2N5457` (with alias `J2N5457`) for JFETs, `IRF540` for MOSFETs, `1N4148` for diodes, `KESSETSU_SW_V1` for switches, and `KESSETSU_OPAMP_V1` for op-amps. Built-in Zener breakdown diodes (`1N4733A`, `BZX84C3V3`, `BZX84C5V1`, `BZX84C12`), Schottky (`1N5819`), and indicator LEDs (`LED_RED`, `LED_GREEN`, `LED_BLUE`, `LED_WHITE`) provide characterized breakdown and forward behavior. Built-in generic JFET models (`2N5457`/`J2N5457`, `J201`, and `2N5460`) provide characterized pinch-off and transconductance behavior, alongside 36 distinct built-in models (37 model names including `J2N5457`). `1N4148`/`1N4007` carry provenance version `1.0.1`; this does not establish manufacturer fidelity or enforce device ratings. Exact packaged models are unchanged. `KESSETSU_*` models are Kessetsu's own open-licensed generic verification models; they are not claimed to match a specific manufacturer's data sheet. `KESSETSU_PMOS_V1` has provenance version `1.0.1` and uses portable Ngspice `MOS1` parameters. `KESSETSU_SW_V1` has provenance version `1.0.0` and implements a voltage-controlled switch with `vt=0.5 vh=0 ron=1 roff=1Meg`. `KESSETSU_OPAMP_V1` has provenance version `1.1.0` and connects to `vcc` and `vee` to enforce anti-windup supply-rail output clamping (with safe symmetric clamping when `V(vcc) <= V(vee)`). `KESSETSU_OPAMP_V2` has provenance version `1.0.0` and models `gain=200k`, `bandwidth=1MHz`, 1 V rail headroom, 0.5 V/µs slew rate (`500k` V/s), and 50 Ω linear output resistance.
 
 ### Typed User-Model and Subcircuit Boundary
 

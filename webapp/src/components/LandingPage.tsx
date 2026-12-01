@@ -196,7 +196,7 @@ export function LandingPage() {
             <li><Check size={16} /> Clickable Web Hub URLs via <code>kess share</code> / <code>kessetsu_share_link</code> and 4 circuit calculators</li>
           </ul>
           <p className="scope-note">
-            Includes 31 built-in semiconductor &amp; op-amp models (<code>LM358</code>, <code>TL072</code>, <code>LED_*</code>, <code>IRF9540</code>, <code>BC547</code>, <code>1N5819</code>, <code>J201</code>) plus local device files.{' '}
+            Includes 36 built-in semiconductor &amp; op-amp models (<code>LM358</code>, <code>TL072</code>, <code>LED_*</code>, <code>IRF9540</code>, <code>BC547</code>, <code>1N5819</code>, <code>J201</code>) plus local device files.{' '}
             <a href={`${import.meta.env.BASE_URL}tools/`}>Try the 4 calculators</a> (divider, RC low-pass, non-inverting op-amp, Zener regulator),{' '}
             <a href={`${import.meta.env.BASE_URL}docs/guides/tutorial/`}>follow the tutorial</a>, or{' '}
             <a href={`${import.meta.env.BASE_URL}docs/guides/spice-import/`}>bring an existing SPICE netlist</a>.
@@ -218,7 +218,7 @@ export function LandingPage() {
         <div className="engine-flow" aria-label="Kessetsu shared Core architecture">
           <div className="surface-card"><Globe2 size={20} /><span>Browser</span><strong>Web Hub</strong></div>
           <span className="flow-arrow">→</span>
-          <div className="core-card"><CircuitBoard size={22} /><span>Kessetsu Rust Core</span><small>SPICE &amp; .kess · ERC · Ngspice · 31+ Models · Auto-Layout · Share URLs</small></div>
+          <div className="core-card"><CircuitBoard size={22} /><span>Kessetsu Rust Core</span><small>SPICE &amp; .kess · ERC · Ngspice · 36+ Models · Auto-Layout · Share URLs</small></div>
           <span className="flow-arrow">←</span>
           <div className="surface-card"><Terminal size={20} /><span>AI Agents &amp; CI</span><strong>MCP Server + CLI</strong></div>
         </div>

@@ -1274,7 +1274,7 @@ pub fn ast_to_ir_with_resources(
                             semantic_error(
                                 "KES-C003",
                                 format!(
-                                    "unsupported BJT model '{requested_model}'; available built-in BJT models: 2N3904, 2N3906, 2N2222, BC547, BC557, KESSETSU_POWER_NPN_V1, KESSETSU_POWER_PNP_V1; or declare it with 'model bjt {requested_model} npn|pnp ...'"
+                                    "unsupported BJT model '{requested_model}'; available built-in BJT models: 2N3904, 2N3906, 2N2222, BC547, BC557, BC337, BD139, BD140, TIP31C, TIP32C, KESSETSU_POWER_NPN_V1, KESSETSU_POWER_PNP_V1; or declare it with 'model bjt {requested_model} npn|pnp ...'"
                                 ),
                                 Some(&decl.name),
                                 Some("model"),

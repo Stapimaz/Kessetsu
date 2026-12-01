@@ -16,6 +16,10 @@ All notable changes are documented here. Kessetsu follows [Semantic Versioning](
 - **`impedance(V(node[,ref]),I(source),frequency)`:** AC |V/I| using the branch current of a voltage source, inductor or controlled voltage source, for amplifier input impedance and (with a test source through a coupling capacitor) output impedance.
 - **`supply_power(V(supply),I(source)[,V(supply2),I(source2)][,start,stop])`:** total power delivered by one or two supplies; transient average when a transient exists, otherwise operating-point (quiescent) consumption.
 
+### Built-in models
+
+- **Datasheet-anchored BJTs:** `BC337`, `BD139`/`BD140` and `TIP31C`/`TIP32C`, the parts typical audio-amplifier assignments choose. Kessetsu-authored Gummel-Poon approximations (Apache-2.0) whose simulated hFE, VBE(on) and VCE(sat) fall inside the public datasheet limits at the datasheet test points; provenance states they are not manufacturer models, and transition frequency, thermal behavior and ratings are not fitted.
+
 ### Diagnostics
 
 - **Non-positive passives (`KES-E016`, warning):** resistors, capacitors and inductors with zero or negative values.
