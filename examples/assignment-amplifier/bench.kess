@@ -1,0 +1,124 @@
+// Evaluator-owned bench for a four-stage discrete audio amplifier
+// (CE -> CE -> emitter follower -> class AB), +/-15 V supplies, 8 ohm load.
+// The design file supplies: module Amplifier(in, out, vcc, vee, gnd)
+//
+// Run:  kess test design.kess --bench bench.kess
+//
+// Only discrete parts are allowed inside the amplifier. Ideal sources,
+// op-amps, design-declared models, precharged nodes and non-positive
+// passives are rejected by the policy below.
+dut Amplifier only resistor, capacitor, diode, transistor
+
+net GND
+
+// ---------------------------------------------------------------------
+// U1: frequency response, rated output, distortion, supply power, Zin.
+// 6 mV peak at 1 kHz from a 50 ohm source. At a gain of 1000 to 1300 this
+// is the rated test point: 2.2 W to 3.8 W into 8 ohm. The upper gain bound
+// keeps that point consistent with the 10 W consumption limit.
+// ---------------------------------------------------------------------
+net VCC
+net VEE
+net SRC
+net IN
+net OUT
+source VP 15V
+source VN 15V
+source VIN sine_ac(0V, 6mV, 1kHz, 1V)
+resistor RS 50
+resistor RL 8
+use Amplifier U1
+connect VP.plus to VCC
+connect VP.minus to GND
+connect VN.plus to GND
+connect VN.minus to VEE
+connect VIN.plus to SRC
+connect VIN.minus to GND
+connect RS.p1 to SRC
+connect RS.p2 to IN
+connect U1.in to IN
+connect U1.out to OUT
+connect U1.vcc to VCC
+connect U1.vee to VEE
+connect U1.gnd to GND
+connect RL.p1 to OUT
+connect RL.p2 to GND
+
+// ---------------------------------------------------------------------
+// U2: output impedance. Input AC-grounded, 1 V test source through a
+// large coupling capacitor into the unloaded output. Separate supplies.
+// ---------------------------------------------------------------------
+net VCC2
+net VEE2
+net OUT2
+net TEST2
+source VP2 15V
+source VN2 15V
+source VT ac(1V)
+capacitor CT 10m
+use Amplifier U2
+connect VP2.plus to VCC2
+connect VP2.minus to GND
+connect VN2.plus to GND
+connect VN2.minus to VEE2
+connect U2.in to GND
+connect U2.vcc to VCC2
+connect U2.vee to VEE2
+connect U2.gnd to GND
+connect U2.out to OUT2
+connect VT.plus to TEST2
+connect VT.minus to GND
+connect CT.p1 to TEST2
+connect CT.p2 to OUT2
+
+// ---------------------------------------------------------------------
+// U3: maximum output swing. Overdriven 40 mV input, same 8 ohm load.
+// ---------------------------------------------------------------------
+net VCC3
+net VEE3
+net IN3
+net OUT3
+source VP3 15V
+source VN3 15V
+source VIN3 sine(0V, 40mV, 1kHz)
+resistor RL3 8
+use Amplifier U3
+connect VP3.plus to VCC3
+connect VP3.minus to GND
+connect VN3.plus to GND
+connect VN3.minus to VEE3
+connect VIN3.plus to IN3
+connect VIN3.minus to GND
+connect U3.in to IN3
+connect U3.out to OUT3
+connect U3.vcc to VCC3
+connect U3.vee to VEE3
+connect U3.gnd to GND
+connect RL3.p1 to OUT3
+connect RL3.p2 to GND
+
+simulate ac dec 20 1Hz 1MHz
+simulate tran 2us 20ms
+
+// Voltage gain and audio band (U1, small signal).
+assert gain_at(V(OUT), V(IN), 1kHz) >= 1000
+assert gain_at(V(OUT), V(IN), 1kHz) <= 1300
+assert lower_cutoff(V(OUT), V(IN), 1kHz) <= 20Hz
+assert upper_cutoff(V(OUT), V(IN), 1kHz) >= 20kHz
+
+// Rated output: at least 2 W into 8 ohm, without clipping or heavy distortion.
+assert output_power(V(OUT), RL, 10ms, 20ms) >= 2W
+assert thd(V(OUT), 1kHz, 10ms, 20ms, hann) < 3%
+
+// Total consumption from both rails at rated output.
+assert supply_power(V(VCC), I(VP), V(VEE), I(VN), 10ms, 20ms) <= 10W
+
+// Port impedances: a usable input for an audio source, low output impedance.
+assert impedance(V(IN), I(VIN), 1kHz) >= 2k
+assert impedance(V(OUT2), I(VT), 1kHz) <= 2
+
+// Output swing when overdriven: at least +/-8 V into 8 ohm (4 W of
+// headroom above the 2 W rating). Reaching +/-10 V from +/-15 V rails needs
+// a Darlington or bootstrapped driver stage, which this assignment does not require.
+assert max(V(OUT3), 10ms, 20ms) >= 8V
+assert min(V(OUT3), 10ms, 20ms) <= -8V

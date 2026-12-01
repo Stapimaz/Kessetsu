@@ -1,0 +1,122 @@
+// Reference design for the four-stage discrete audio amplifier bench.
+// CE (2N3904) -> CE (2N3904) -> emitter follower (BD139)
+// -> class AB complementary output (TIP31C / TIP32C) biased by a
+//    VBE multiplier (BD139), 1 ohm emitter resistors.
+// Stages 2-4 are DC-coupled; the stage-2 collector voltage sets the output
+// DC level (RC2 = 7.15k gives ~3 mV offset with these models, and RMA = 750
+// sets ~19 mA quiescent current; both shift with real hFE and temperature,
+// which this simulation does not cover). Hand estimate: |A1| ~ 34, |A2| ~ 42, EF and output ~ 0.86 -> ~1200.
+module Amplifier(in, out, vcc, vee, gnd) {
+  // ---- Stage 1: common emitter, IC ~ 1 mA, referenced to vee ----
+  net B1
+  net C1N
+  net E1
+  net E1B
+  capacitor CIN 10u
+  resistor R1A 470k
+  resistor R1B 68k
+  resistor RC1 12k
+  resistor RE1A 160
+  resistor RE1B 2.7k
+  capacitor CE1 470u
+  transistor Q1 npn 2N3904
+  connect CIN.p1 to in
+  connect CIN.p2 to B1
+  connect R1A.p1 to vcc
+  connect R1A.p2 to B1
+  connect R1B.p1 to B1
+  connect R1B.p2 to vee
+  connect Q1.b to B1
+  connect Q1.c to C1N
+  connect RC1.p1 to vcc
+  connect RC1.p2 to C1N
+  connect Q1.e to E1
+  connect RE1A.p1 to E1
+  connect RE1A.p2 to E1B
+  connect RE1B.p1 to E1B
+  connect RE1B.p2 to vee
+  connect CE1.p1 to E1B
+  connect CE1.p2 to vee
+
+  // ---- Stage 2: common emitter, IC ~ 2 mA ----
+  net B2
+  net C2N
+  net E2
+  net E2B
+  capacitor CC1 10u
+  resistor R2A 220k
+  resistor R2B 33k
+  resistor RC2 7.15k
+  resistor RE2A 150
+  resistor RE2B 1.5k
+  capacitor CE2 470u
+  transistor Q2 npn 2N3904
+  connect CC1.p1 to C1N
+  connect CC1.p2 to B2
+  connect R2A.p1 to vcc
+  connect R2A.p2 to B2
+  connect R2B.p1 to B2
+  connect R2B.p2 to vee
+  connect Q2.b to B2
+  connect Q2.c to C2N
+  connect RC2.p1 to vcc
+  connect RC2.p2 to C2N
+  connect Q2.e to E2
+  connect RE2A.p1 to E2
+  connect RE2A.p2 to E2B
+  connect RE2B.p1 to E2B
+  connect RE2B.p2 to vee
+  connect CE2.p1 to E2B
+  connect CE2.p2 to vee
+
+  // ---- Stage 3: emitter follower, DC-coupled from the stage-2 collector ----
+  // Q3 drives the top of the output bias string directly; its emitter
+  // current is the bias current set by the bootstrapped pull-down below.
+  transistor Q3 npn BD139
+  connect Q3.b to C2N
+  connect Q3.c to vcc
+  connect Q3.e to BN
+
+  // ---- Stage 4: class AB output, VBE-multiplier bias, 1 ohm emitters ----
+  net BN
+  net BP
+  net MB
+  net EN
+  net EP
+  net XB
+  // Bootstrapped pull-down: CB ties XB to the output, so RBB carries a
+  // nearly constant current (~27 mA) that can pull the PNP base down.
+  resistor RBA 270
+  resistor RBB 270
+  capacitor CB 1m
+  resistor RMA 750
+  resistor RMB 1k
+  transistor QM npn BD139
+  transistor QN npn TIP31C
+  transistor QP pnp TIP32C
+  resistor REN 1
+  resistor REP 1
+  connect RMA.p1 to BN
+  connect RMA.p2 to MB
+  connect RMB.p1 to MB
+  connect RMB.p2 to BP
+  connect QM.c to BN
+  connect QM.b to MB
+  connect QM.e to BP
+  connect RBB.p1 to BP
+  connect RBB.p2 to XB
+  connect RBA.p1 to XB
+  connect RBA.p2 to vee
+  connect CB.p1 to out
+  connect CB.p2 to XB
+  connect QN.b to BN
+  connect QN.c to vcc
+  connect QN.e to EN
+  connect REN.p1 to EN
+  connect REN.p2 to out
+  connect QP.b to BP
+  connect QP.c to vee
+  connect QP.e to EP
+  connect REP.p1 to EP
+  connect REP.p2 to out
+}
