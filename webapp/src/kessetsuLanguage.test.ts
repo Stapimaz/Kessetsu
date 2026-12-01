@@ -60,13 +60,13 @@ describe('Kessetsu editor language support', () => {
       'value', 'min', 'max', 'peak', 'pk2pk', 'p2p', 'vpp', 'average', 'avg', 'rms', 'gain', 'bandwidth',
       'cutoff', 'frequency', 'freq', 'period', 'duty_cycle', 'duty', 'phase', 'output_power', 'dissipation', 'efficiency',
       'thd', 'clipping', 'gain_at', 'lower_cutoff', 'upper_cutoff',
-      'rise_time', 'fall_time', 'settling_time', 'overshoot', 'energy',
+      'rise_time', 'fall_time', 'settling_time', 'overshoot', 'energy', 'impedance', 'supply_power',
     ]));
     const rootRules = kessetsuLanguageDefinition.tokenizer.root as Array<[RegExp, string]>;
     const keywordRegex = rootRules.find((rule) => Array.isArray(rule) && rule[1] === 'keyword')![0];
     const functionRegex = rootRules.find((rule) => Array.isArray(rule) && rule[1] === 'function')![0];
     expect(keywordRegex.test('initial')).toBe(true);
-    for (const metric of ['freq', 'period', 'duty_cycle', 'duty']) {
+    for (const metric of ['freq', 'period', 'duty_cycle', 'duty', 'impedance', 'supply_power']) {
       expect(functionRegex.test(metric)).toBe(true);
     }
   });

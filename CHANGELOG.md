@@ -11,6 +11,11 @@ All notable changes are documented here. Kessetsu follows [Semantic Versioning](
 - Composition errors (`KES-B001`) cover missing `dut` lines, malformed policies, DUT modules missing from the design or defined by the bench, uninstantiated DUTs and ports the bench connects but the design lacks. `--bench-sha256` pins the bench (`KES-B003`). Diagnostics carry `[bench]`/`[design]` prefixes with that file's line numbers; JSON reports `kessetsu.bench.v1` with bench and design SHA-256.
 - Example: a "Zener regulator" design that forces 5.1 V with an ideal source passes an assertion-only `.kessreq`, but is rejected under a bench.
 
+### Measurements
+
+- **`impedance(V(node[,ref]),I(source),frequency)`:** AC |V/I| using the branch current of a voltage source, inductor or controlled voltage source, for amplifier input impedance and (with a test source through a coupling capacitor) output impedance.
+- **`supply_power(V(supply),I(source)[,V(supply2),I(source2)][,start,stop])`:** total power delivered by one or two supplies; transient average when a transient exists, otherwise operating-point (quiescent) consumption.
+
 ### Diagnostics
 
 - **Non-positive passives (`KES-E016`, warning):** resistors, capacitors and inductors with zero or negative values.

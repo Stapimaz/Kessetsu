@@ -2466,6 +2466,8 @@ fn is_supported_assertion_metric(metric: &str) -> bool {
             | "output_power"
             | "dissipation"
             | "efficiency"
+            | "impedance"
+            | "supply_power"
             | "thd"
             | "clipping"
             | "rise_time"
@@ -2593,6 +2595,36 @@ fn assertion_result_unit(
         "output_power" => matches!(arguments.len(), 2 | 4).then_some(SIUnit::Watt),
         "dissipation" => matches!(arguments.len(), 1 | 3).then_some(SIUnit::Watt),
         "efficiency" => matches!(arguments.len(), 4 | 6 | 8).then_some(SIUnit::Percent),
+        "impedance" => {
+            if arguments.len() != 3
+                || signal_unit(arguments[0]) != Some(SIUnit::Volt)
+                || signal_unit(arguments[1]) != Some(SIUnit::Ampere)
+            {
+                return None;
+            }
+            let frequency = resolve_assertion_quantity(arguments, numeric, 2, SIUnit::Hertz)?;
+            (frequency.value.is_finite() && frequency.value > 0.0).then_some(SIUnit::Ohm)
+        }
+        "supply_power" => {
+            if !matches!(arguments.len(), 2 | 4 | 6) {
+                return None;
+            }
+            let windowed = arguments.len() >= 4
+                && arguments[arguments.len() - 2..]
+                    .iter()
+                    .all(|arg| arg.starts_with('{') || parse_quantity(arg, SIUnit::Second).is_ok());
+            let pairs = if windowed {
+                &arguments[..arguments.len() - 2]
+            } else {
+                arguments
+            };
+            (matches!(pairs.len(), 2 | 4)
+                && pairs.chunks_exact(2).all(|pair| {
+                    signal_unit(pair[0]) == Some(SIUnit::Volt)
+                        && signal_unit(pair[1]) == Some(SIUnit::Ampere)
+                }))
+            .then_some(SIUnit::Watt)
+        }
         "thd" => {
             if !matches!(arguments.len(), 2 | 4 | 5) || signal_unit(arguments[0]).is_none() {
                 return None;
@@ -2639,6 +2671,16 @@ fn assertion_numeric_unit(metric: &str, arguments: &[&str], index: usize) -> Opt
             Some(SIUnit::Hertz)
         }
         "output_power" if count == 4 && matches!(index, 2 | 3) => Some(SIUnit::Second),
+        "impedance" if count == 3 && index == 2 => Some(SIUnit::Hertz),
+        "supply_power"
+            if matches!(count, 4 | 6)
+                && index >= count - 2
+                && arguments[count - 2..].iter().all(|arg| {
+                    arg.starts_with('{') || parse_quantity(arg, SIUnit::Second).is_ok()
+                }) =>
+        {
+            Some(SIUnit::Second)
+        }
         "efficiency"
             if matches!(count, 6 | 8)
                 && index >= count - 2

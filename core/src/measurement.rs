@@ -36,6 +36,8 @@ pub const SUPPORTED_METRICS: &[&str] = &[
     "settling_time",
     "overshoot",
     "energy",
+    "impedance",
+    "supply_power",
 ];
 
 pub fn evaluate_assertion_metric(
@@ -64,6 +66,8 @@ pub fn evaluate_assertion_metric(
         "phase" => evaluate_phase(&arguments, circuit, simulation),
         "output_power" => evaluate_output_power(&arguments, circuit, simulation),
         "efficiency" => evaluate_efficiency(&arguments, circuit, simulation),
+        "impedance" => evaluate_impedance(&arguments, circuit, simulation),
+        "supply_power" => evaluate_supply_power(&arguments, circuit, simulation),
         "thd" => evaluate_thd(&arguments, circuit, simulation),
         "clipping" => evaluate_clipping(&arguments, circuit, simulation),
         "dissipation" => evaluate_dissipation(&arguments, circuit, simulation),
@@ -936,6 +940,151 @@ fn evaluate_efficiency(
         }
     }
     Err("efficiency requires supply voltage and current in one dataset".to_string())
+}
+
+/// `impedance(V(node[,ref]), I(source), frequency)`: magnitude of the AC
+/// voltage divided by the AC branch current of a voltage-defined element,
+/// interpolated on log frequency. Used for input impedance (the stimulus
+/// source current) and output impedance (a test source injected through a
+/// coupling capacitor while the input is AC-grounded).
+fn evaluate_impedance(
+    arguments: &MetricArguments<'_>,
+    circuit: &CircuitIR,
+    simulation: &SimulationResult,
+) -> Result<f64, String> {
+    require_count("impedance", arguments, 3)?;
+    let target = ac_target_frequency(arguments)?;
+    let ac = simulation
+        .datasets
+        .iter()
+        .find_map(|dataset| match &dataset.data {
+            Dataset::Ac(ac) => Some(ac),
+            _ => None,
+        })
+        .ok_or_else(|| "impedance requires an AC analysis dataset; add simulate ac".to_string())?;
+    let frequencies = &ac.frequency_hz;
+    if frequencies.is_empty()
+        || frequencies
+            .iter()
+            .any(|frequency| !frequency.is_finite() || *frequency <= 0.0)
+        || frequencies.windows(2).any(|pair| pair[0] >= pair[1])
+    {
+        return Err("AC frequencies must be finite, positive and strictly increasing".to_string());
+    }
+    let voltage = complex_signal(ac, arguments[0], circuit)?;
+    let (function, target_name) = parse_signal(arguments[1])?;
+    if !function.eq_ignore_ascii_case("I") {
+        return Err(format!(
+            "impedance expects a branch current such as I(VIN) as its second argument, got '{}'",
+            arguments[1]
+        ));
+    }
+    let component = find_component(circuit, target_name.trim())?;
+    if !matches!(
+        component.kind,
+        ComponentKind::VoltageSource
+            | ComponentKind::Inductor
+            | ComponentKind::Vcvs
+            | ComponentKind::Ccvs
+    ) {
+        return Err(format!(
+            "impedance needs the AC branch current of a voltage source, inductor or controlled voltage source; '{}' has none",
+            component.id
+        ));
+    }
+    let branch = format!(
+        "{}#branch",
+        spice_instance_name(component).to_ascii_lowercase()
+    );
+    let current = lookup_complex_net(ac, &branch, arguments[1])?;
+    if voltage.real.len() != frequencies.len() || current.real.len() != frequencies.len() {
+        return Err("AC signal samples must align with the frequency axis".to_string());
+    }
+    let magnitudes = (0..frequencies.len())
+        .map(|index| {
+            let volts = voltage.real[index].hypot(voltage.imaginary[index]);
+            let amps = current.real[index].hypot(current.imaginary[index]);
+            if !volts.is_finite() || !amps.is_finite() {
+                return Err("AC signal samples must be finite".to_string());
+            }
+            nonzero_divide(
+                volts,
+                amps,
+                &format!(
+                    "AC branch current of '{}' is zero at {} Hz; is it driven by an AC source?",
+                    component.id, frequencies[index]
+                ),
+            )
+        })
+        .collect::<Result<Vec<_>, _>>()?;
+    gain_at_frequency(frequencies, &magnitudes, target)
+}
+
+/// `supply_power(V(supply),I(source)[,V(supply2),I(source2)][,start,stop])`:
+/// total power delivered by one or two supplies, `Σ|average(V × I)|`. Uses
+/// the transient dataset when present (optionally windowed), otherwise the
+/// operating point (quiescent consumption).
+fn evaluate_supply_power(
+    arguments: &MetricArguments<'_>,
+    circuit: &CircuitIR,
+    simulation: &SimulationResult,
+) -> Result<f64, String> {
+    if !matches!(arguments.len(), 2 | 4 | 6) {
+        return Err(
+            "supply_power expects V(supply),I(source), an optional second pair and an optional start,stop window"
+                .to_string(),
+        );
+    }
+    let has_window = arguments.len() >= 4
+        && arguments
+            .quantity(arguments.len() - 2, SIUnit::Second)
+            .is_ok()
+        && arguments
+            .quantity(arguments.len() - 1, SIUnit::Second)
+            .is_ok();
+    let pair_end = if has_window {
+        arguments.len() - 2
+    } else {
+        arguments.len()
+    };
+    if !matches!(pair_end, 2 | 4) {
+        return Err(
+            "supply_power requires one or two complete V(supply),I(source) pairs".to_string(),
+        );
+    }
+    let window = if has_window {
+        arguments.window(arguments.len() - 2)?
+    } else {
+        None
+    };
+    let transient = simulation
+        .datasets
+        .iter()
+        .find(|dataset| matches!(dataset.data, Dataset::Transient(_)));
+    let dataset = match transient {
+        Some(dataset) => dataset,
+        None if window.is_some() => {
+            return Err("a supply_power window requires a transient analysis".to_string());
+        }
+        None => simulation
+            .datasets
+            .iter()
+            .find(|dataset| matches!(dataset.data, Dataset::OperatingPoint { .. }))
+            .ok_or_else(|| {
+                "supply_power requires a transient or operating-point analysis".to_string()
+            })?,
+    };
+    let mut total = 0.0;
+    for pair in arguments[..pair_end].chunks_exact(2) {
+        let voltage = resolve_signal(&dataset.data, pair[0], circuit)?
+            .ok_or_else(|| format!("supply voltage '{}' was not produced", pair[0]))?;
+        let current = resolve_signal(&dataset.data, pair[1], circuit)?
+            .ok_or_else(|| format!("supply current '{}' was not produced", pair[1]))?;
+        let voltage = maybe_window_signal(voltage, window)?;
+        let current = maybe_window_signal(current, window)?;
+        total += average_product(&voltage, &current)?.abs();
+    }
+    Ok(total)
 }
 
 fn evaluate_clipping(
