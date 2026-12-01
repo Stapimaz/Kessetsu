@@ -5,7 +5,7 @@
 //! These helpers append the matching source identities so a user (or an
 //! agent) can act on the message without reading the generated netlist.
 
-use crate::component::component_definition;
+use crate::component::{component_definition, source_keyword};
 use crate::graph::{NetId, NetlistGraph};
 use crate::ir::{CircuitIR, ComponentKind};
 use crate::simulation::SimulationResult;
@@ -120,29 +120,6 @@ impl SimulatorNameIndex {
         } else {
             format!("{message} [source: {}]", found.join("; "))
         }
-    }
-}
-
-/// The `.kess` keyword that declares a component kind.
-fn source_keyword(kind: &ComponentKind) -> &'static str {
-    match kind {
-        ComponentKind::Resistor => "resistor",
-        ComponentKind::Capacitor => "capacitor",
-        ComponentKind::Inductor => "inductor",
-        ComponentKind::Diode => "diode",
-        ComponentKind::BJT(_) => "transistor",
-        ComponentKind::MOSFET(_) => "mosfet",
-        ComponentKind::JFET(_) => "jfet",
-        ComponentKind::Switch => "switch",
-        ComponentKind::OpAmp => "opamp",
-        ComponentKind::ExternalDevice(_) => "device",
-        ComponentKind::VoltageSource => "source",
-        ComponentKind::CurrentSource => "current_source",
-        ComponentKind::ModulePort => "module",
-        ComponentKind::Vcvs => "vcvs",
-        ComponentKind::Vccs => "vccs",
-        ComponentKind::Ccvs => "ccvs",
-        ComponentKind::Cccs => "cccs",
     }
 }
 

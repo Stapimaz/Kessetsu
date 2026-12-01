@@ -172,7 +172,7 @@ fn tool_definitions() -> Vec<Value> {
         tool(
             "kessetsu_test",
             "Test circuit against requirements",
-            "Simulates and evaluates requirements. Pass independent acceptance criteria in 'requirements' (.kessreq assertion lines) so the design cannot rewrite its own limits; omit it to use inline assert lines. Returns PASS/FAIL/ERROR/SKIPPED per assertion with measured values.",
+            "Simulates and evaluates requirements. Two ways to keep the design from grading itself: 'requirements' (.kessreq assertion lines only), or 'bench'/'bench_path' (a human-owned .kess test bench with a top-level 'dut <Module>' line that supplies sources, loads, analyses and assertions; the circuit you pass then only contributes that module and its models, and ideal sources, design-declared models, internal initial conditions and non-positive passives inside the module are rejected unless the bench allows them). Omit both to use inline assert lines. Returns PASS/FAIL/ERROR/SKIPPED per assertion with measured values.",
             json!({
                 "requirements": {
                     "type": "string",
@@ -185,6 +185,18 @@ fn tool_definitions() -> Vec<Value> {
                 "requirements_sha256": {
                     "type": "string",
                     "description": "Optional expected sha256 of the requirements; the run fails closed if they changed."
+                },
+                "bench": {
+                    "type": "string",
+                    "description": "Human-owned test bench .kess text with a 'dut <Module>' line. Cannot be combined with requirements."
+                },
+                "bench_path": {
+                    "type": "string",
+                    "description": "Path to a bench .kess file instead of 'bench'."
+                },
+                "bench_sha256": {
+                    "type": "string",
+                    "description": "Optional expected sha256 of the bench; the run fails closed if it changed."
                 }
             }),
             &[],
@@ -704,8 +716,33 @@ fn test_command(arguments: &Value) -> Result<CliOutput, String> {
     {
         return Err("provide either 'requirements' or 'requirements_path', not both".into());
     }
+    let has = |key: &str| arguments.get(key).and_then(Value::as_str).is_some();
+    if has("bench") && has("bench_path") {
+        return Err("provide either 'bench' or 'bench_path', not both".into());
+    }
+    if (has("bench") || has("bench_path")) && (has("requirements") || has("requirements_path")) {
+        return Err("a bench owns its assertions; do not combine it with 'requirements'".into());
+    }
     let temp = TempDir::new("test")?;
     let mut extra = Vec::new();
+    let bench_path = if let Some(text) = arguments.get("bench").and_then(Value::as_str) {
+        let path = temp.0.join("bench.kess");
+        fs::write(&path, text).map_err(|error| format!("cannot stage bench: {error}"))?;
+        Some(path)
+    } else {
+        arguments
+            .get("bench_path")
+            .and_then(Value::as_str)
+            .map(PathBuf::from)
+    };
+    if let Some(path) = bench_path {
+        extra.push("--bench".to_string());
+        extra.push(path.display().to_string());
+        if let Some(hash) = arguments.get("bench_sha256").and_then(Value::as_str) {
+            extra.push("--bench-sha256".to_string());
+            extra.push(hash.to_string());
+        }
+    }
     let requirements_path = if let Some(text) =
         arguments.get("requirements").and_then(Value::as_str)
     {

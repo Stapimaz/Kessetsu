@@ -146,6 +146,23 @@ Signals: `V(net)`, `V(net1,net2)` (differential across OP/TRAN/DC/AC), `V(device
 [measurement reference](../reference/measurements.md) defines exact semantics and the
 analysis each metric needs (for example cutoff metrics need `simulate ac`).
 
+## Benches: the evaluator owns the whole test
+
+A `.kessreq` fixes the limits, but the design still chooses its own supplies, input, load and
+analysis window, so a design could pass by changing the test instead of the circuit. When that
+matters, the human writes a bench: an ordinary `.kess` circuit with the sources, load, analyses
+and assertions, plus a `dut <Module>` line. The agent's file only supplies that module.
+
+```bash
+kess test design.kess --bench bench.kess --format json --force
+```
+
+Over MCP, pass `bench` (text) or `bench_path` to `kessetsu_test` together with the design source.
+Inside the module, ideal sources, ideal controlled sources, models the design declares itself,
+precharged internal nodes and non-positive passives are rejected (`KES-B002`) unless the bench
+allows them. Read the bench to learn the required ports; a missing port fails with `KES-B001`
+and lists the module's interface. See the [CLI reference](../reference/cli.md#human-owned-benches---bench).
+
 ## Using SPICE you already have
 
 Every circuit command accepts a supported Ngspice-style netlist directly. Kessetsu converts

@@ -468,6 +468,14 @@ struct TestCommand {
     /// Require the external requirements file to match this SHA-256 digest
     #[arg(long, requires = "requirements")]
     requirements_sha256: Option<String>,
+
+    /// Test the design's modules inside a human-owned bench (.kess with a `dut` line)
+    #[arg(long, conflicts_with = "requirements")]
+    bench: Option<PathBuf>,
+
+    /// Require the bench file to match this SHA-256 digest
+    #[arg(long, requires = "bench")]
+    bench_sha256: Option<String>,
 }
 
 #[derive(Clone, Copy, ValueEnum, PartialEq, Eq)]
@@ -591,6 +599,12 @@ pub(crate) struct JsonRequirements {
     pub(crate) sha256: String,
     pub(crate) assertion_count: usize,
     pub(crate) hash_pinned: bool,
+    /// Bench mode only: identity of the design whose modules were tested.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub(crate) design_sha256: Option<String>,
+    /// Bench mode only: modules held to a DUT policy.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub(crate) dut_modules: Vec<String>,
 }
 
 #[derive(Serialize)]
@@ -882,6 +896,38 @@ fn run(cli: Cli) -> i32 {
         source
     };
 
+    let bench = match &cli.command {
+        Commands::Test(test) => match load_bench(test, &source) {
+            Ok(bench) => bench,
+            Err(diagnostics) => {
+                let mut diagnostics = diagnostics.into_iter();
+                let mut report = CompileReport::failure(
+                    diagnostics
+                        .next()
+                        .expect("bench failures carry a diagnostic"),
+                );
+                report.diagnostics.extend(diagnostics);
+                let exit_code = compile_failure_exit_code(&report);
+                emit(
+                    &cli.format,
+                    command,
+                    &includes,
+                    "error",
+                    report,
+                    None,
+                    None,
+                    None,
+                );
+                return exit_code;
+            }
+        },
+        _ => None,
+    };
+    let source = match &bench {
+        Some(bench) => bench.source.clone(),
+        None => source,
+    };
+
     let needs_spice = !matches!(cli.command, Commands::Check { .. } | Commands::Share(_));
     let needs_schematic = matches!(cli.command, Commands::Render(_) | Commands::Export(_));
     let options = CompileOptions {
@@ -908,6 +954,19 @@ fn run(cli: Cli) -> i32 {
             }
         };
     let mut report = compile_source_with_inputs(&source, options, &inputs, &external_resources);
+    if let Some(bench) = &bench {
+        if !report.has_errors()
+            && let Some(circuit) = report.ir.as_ref()
+        {
+            let violations = bench.check_policies(circuit);
+            if !violations.is_empty() {
+                report.spice_netlist = None;
+                report.diagnostics.extend(violations);
+            }
+        }
+        bench.remap(&mut report.diagnostics);
+        report.diagnostics.splice(0..0, bench.notes.clone());
+    }
     if !import_notes.is_empty() {
         report.diagnostics.splice(0..0, import_notes);
     }
@@ -933,7 +992,23 @@ fn run(cli: Cli) -> i32 {
         return exit_code;
     }
 
-    let requirements = if let Commands::Test(test) = &cli.command {
+    let requirements = if let Some(bench) = &bench {
+        Some(JsonRequirements {
+            schema_version: kessetsu_core::bench::BENCH_SCHEMA_VERSION.to_string(),
+            sha256: bench.bench_sha256.clone(),
+            assertion_count: report
+                .ir
+                .as_ref()
+                .map_or(0, |circuit| circuit.assertions.len()),
+            hash_pinned: matches!(&cli.command, Commands::Test(test) if test.bench_sha256.is_some()),
+            design_sha256: Some(bench.design_sha256.clone()),
+            dut_modules: bench
+                .policies
+                .iter()
+                .map(|policy| policy.module.clone())
+                .collect(),
+        })
+    } else if let Commands::Test(test) = &cli.command {
         match attach_external_requirements(test, &mut report) {
             Ok(requirements) => requirements,
             Err(diagnostic) => {
@@ -1540,7 +1615,51 @@ fn attach_external_requirements(
         sha256,
         assertion_count,
         hash_pinned,
+        design_sha256: None,
+        dut_modules: Vec::new(),
     }))
+}
+
+/// Reads and composes `--bench` with the (already SPICE-converted) design.
+fn load_bench(
+    command: &TestCommand,
+    design: &str,
+) -> Result<Option<kessetsu_core::bench::BenchComposition>, Vec<Diagnostic>> {
+    let Some(path) = command.bench.as_deref() else {
+        return Ok(None);
+    };
+    let text = fs::read_to_string(path).map_err(|error| {
+        let name = path
+            .file_name()
+            .and_then(|name| name.to_str())
+            .unwrap_or("bench file");
+        vec![diagnostic(
+            "KES-I008",
+            DiagnosticStage::Io,
+            format!("Could not read bench file '{name}': {error}"),
+        )]
+    })?;
+    let composition = kessetsu_core::bench::compose_bench(&text, design)?;
+    if let Some(expected) = command.bench_sha256.as_deref() {
+        let expected = normalize_sha256(expected).map_err(|message| {
+            vec![diagnostic(
+                "KES-B003",
+                DiagnosticStage::Requirements,
+                message.replace("--requirements-sha256", "--bench-sha256"),
+            )]
+        })?;
+        if expected != composition.bench_sha256 {
+            return Err(vec![diagnostic(
+                "KES-B003",
+                DiagnosticStage::Requirements,
+                format!(
+                    "bench hash mismatch: expected {expected}, got {}",
+                    composition.bench_sha256
+                ),
+            )]);
+        }
+    }
+    Ok(Some(composition))
 }
 
 fn normalize_sha256(value: &str) -> Result<String, String> {

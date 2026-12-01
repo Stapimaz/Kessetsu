@@ -158,6 +158,8 @@ export const kessetsuLanguageDefinition: languages.IMonarchLanguage = {
   tokenizer: {
     root: [
       [/\/\/.*$/, 'comment'],
+      // Bench-only line: dut <Module> [allow|forbid|only kinds]
+      [/^\s*dut\b/, 'keyword'],
       [/\b(param|net|initial|connect|couple|simulate|assert|model|model_include|subcircuit|external_subcircuit|module|use)\b/, 'keyword'],
       [new RegExp(`\\b(${componentTypes.join('|')})\\b`), 'type'],
       [/\b(op|tran|ac|dc|dec|oct|lin|sine|sine_ac|pulse|exp|pwl)\b/, 'keyword.control'],
