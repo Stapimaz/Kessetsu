@@ -2318,6 +2318,7 @@ fn run_simulation(
         .expect("successful compile report must preserve typed IR");
     normalize_single_node_op_datasets(circuit, &mut simulation);
     strip_raw_op_node_dumps(&mut simulation);
+    kessetsu_core::simulator_names::annotate_simulation_names(circuit, &mut simulation);
     Ok(simulation)
 }
 
