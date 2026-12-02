@@ -7,6 +7,7 @@ agent) design the amplifier; the bench decides whether it meets the specificatio
 |---|---|---|
 | [`bench.kess`](bench.kess) | Evaluator | Supplies, signal source, 8 Ω load, analyses and every requirement |
 | [`reference_design.kess`](reference_design.kess) | Designer | One design that passes the bench |
+| [`agent-designs/`](agent-designs/) | AI agents | Two designs written by fresh Claude and Gemini agents through `kess mcp`; both pass |
 
 ## The assignment
 

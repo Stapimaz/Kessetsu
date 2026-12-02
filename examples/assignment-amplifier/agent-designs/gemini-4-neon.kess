@@ -1,0 +1,133 @@
+// Designed by Gemini 4 Neon (gemini-4-neon-high, fresh context) on 2026-12-01
+// through `kess mcp`, given only the assignment text and bench.kess; 6 min 20 s,
+// 11/11 checks on the bench. Kept unchanged below except for this header.
+// Four-stage discrete audio amplifier:
+// in -> CE stage (Q1) -> CE stage (Q2) -> emitter follower (Q3) -> class AB output (Q4, Q5) -> out
+// Supplies: +/-15 V (vcc, vee, gnd), designed for 8 ohm load.
+
+module Amplifier(in, out, vcc, vee, gnd) {
+  // Internal signal and bias nets
+  net b1
+  net c1
+  net e1
+  net e1_byp
+
+  net b2
+  net c2
+  net e2
+  net e2_byp
+
+  net b3
+  net vb4
+  net vb5
+  net vbe_b
+  net sink_b
+  net sink_d
+  net sink_e
+  net e4
+  net e5
+
+  // ------------------------------------------------------------------
+  // Stage 1: Common-Emitter voltage amplifier (Q1: 2N3904, Ic ~ 2 mA)
+  // ------------------------------------------------------------------
+  capacitor Cin 10uF
+  resistor Rb1 22k
+  resistor Rc1 4.7k
+  resistor Re1a 68
+  resistor Re1b 6.8k
+  capacitor Ce1 220uF
+  transistor Q1 npn 2N3904
+
+  connect Cin.p1 to in
+  connect Cin.p2, Rb1.p1, Q1.b to b1
+  connect Rb1.p2 to gnd
+  connect Rc1.p1 to vcc
+  connect Rc1.p2, Q1.c to c1
+  connect Q1.e, Re1a.p1 to e1
+  connect Re1a.p2, Re1b.p1, Ce1.p1 to e1_byp
+  connect Re1b.p2 to vee
+  connect Ce1.p2 to gnd
+
+  // ------------------------------------------------------------------
+  // Stage 2: Common-Emitter voltage amplifier (Q2: 2N3904, Ic ~ 5.3 mA)
+  // Biased with Ve2 near -11.7 V so collector sits near 0 V with +/-11 V swing.
+  // ------------------------------------------------------------------
+  capacitor C2 4.7uF
+  resistor Rb2a 47k
+  resistor Rb2b 18k
+  resistor Rc2 2.7k
+  resistor Re2a 56
+  resistor Re2b 560
+  capacitor Ce2 470uF
+  transistor Q2 npn 2N3904
+
+  connect C2.p1 to c1
+  connect C2.p2, Rb2a.p2, Rb2b.p1, Q2.b to b2
+  connect Rb2a.p1 to gnd
+  connect Rb2b.p2 to vee
+  connect Rc2.p1 to vcc
+  connect Rc2.p2, Q2.c to c2
+  connect Q2.e, Re2a.p1 to e2
+  connect Re2a.p2, Re2b.p1, Ce2.p1 to e2_byp
+  connect Re2b.p2 to vee
+  connect Ce2.p2 to gnd
+
+  // ------------------------------------------------------------------
+  // Stage 3: Emitter Follower (Q3: BC337) + Active Current Sink (Q6)
+  //          + Vbe Multiplier (Q7) for Class AB bias
+  // ------------------------------------------------------------------
+  capacitor C3 4.7uF
+  resistor Rb3a 27k
+  resistor Rb3b 39k
+  transistor Q3 npn BC337
+
+  connect C3.p1 to c2
+  connect C3.p2, Rb3a.p2, Rb3b.p1, Q3.b to b3
+  connect Rb3a.p1 to vcc
+  connect Rb3b.p2 to vee
+  connect Q3.c to vcc
+  connect Q3.e to vb4
+
+  // Vbe multiplier between Q4.b (vb4) and Q5.b (vb5)
+  transistor Q7 npn 2N3904
+  resistor Rvbe1 620
+  resistor Rvbe2 1k
+  capacitor Cvbe 1uF
+
+  connect Q7.c, Rvbe1.p1, Cvbe.p1 to vb4
+  connect Q7.b, Rvbe1.p2, Rvbe2.p1 to vbe_b
+  connect Q7.e, Rvbe2.p2, Cvbe.p2 to vb5
+
+  // Active current sink (~25 mA) pulling vb5 toward vee
+  transistor Q6 npn BC337
+  resistor Rsink 22
+  resistor Rbias_s 6.8k
+  diode Ds1 1N4148
+  diode Ds2 1N4148
+
+  connect Q6.c to vb5
+  connect Q6.e, Rsink.p1 to sink_e
+  connect Rsink.p2 to vee
+  connect Rbias_s.p1 to gnd
+  connect Rbias_s.p2, Q6.b, Ds1.a to sink_b
+  connect Ds1.k, Ds2.a to sink_d
+  connect Ds2.k to vee
+
+  // ------------------------------------------------------------------
+  // Stage 4: Complementary Class AB Output (Q4: BD139, Q5: BD140)
+  // ------------------------------------------------------------------
+  transistor Q4 npn BD139
+  transistor Q5 pnp BD140
+  resistor Re4 0.33
+  resistor Re5 0.33
+
+  connect Q4.c to vcc
+  connect Q4.b to vb4
+  connect Q4.e, Re4.p1 to e4
+  connect Re4.p2 to out
+
+  connect Q5.c to vee
+  connect Q5.b to vb5
+  connect Q5.e, Re5.p1 to e5
+  connect Re5.p2 to out
+}

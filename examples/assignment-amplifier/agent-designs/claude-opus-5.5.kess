@@ -1,0 +1,131 @@
+// Designed by Claude Opus 5.5 (claude-opus-5-5-high, fresh context) on 2026-12-01
+// through `kess mcp`, given only the assignment text and bench.kess; 4 min 46 s,
+// 11/11 checks on the bench. Kept unchanged below except for this header.
+// Four-stage discrete audio amplifier, +/-15 V, 8 ohm load.
+// Target: gain 1000..1300 at 1 kHz, 20 Hz..20 kHz, >= 2 W at 6 mV in, THD < 3 %,
+//         supply <= 10 W, Zin >= 2k, Zout <= 2 ohm, swing >= +/-8 V.
+//
+// Stage 1: CE (Q1 BC547), divider bias, partly bypassed emitter resistor.
+// Stage 2: CE voltage-amplifier stage (Q2 BC547), emitter to VEE, collector load RC2,
+//          Vbe multiplier (Q5) in its collector circuit sets the class-AB bias.
+// Stage 3: emitter-follower drivers (Q3 BD139 / Q4 BD140), complementary.
+// Stage 4: class-AB complementary output (Q6 TIP31C / Q7 TIP32C) with 0.33 ohm
+//          emitter resistors, direct-coupled to the speaker.
+
+module Amplifier(in, out, vcc, vee, gnd) {
+  net B1
+  net C1
+  net E1
+  net E1B
+  net B2
+  net E2
+  net E2B
+  net NB
+  net PB
+  net VB5
+  net DN
+  net DP
+  net EN
+  net EP
+
+  // ---- Stage 1: CE ----
+  capacitor CIN 22uF
+  resistor R1 47k
+  resistor R2 8.2k
+  transistor Q1 npn BC547
+  resistor RC1 6.8k
+  resistor RE1A 56
+  resistor RE1B 1.5k
+  capacitor CE1 1000uF
+  connect CIN.p1 to in
+  connect CIN.p2 to B1
+  connect R1.p1 to vcc
+  connect R1.p2 to B1
+  connect R2.p1 to B1
+  connect R2.p2 to gnd
+  connect Q1.b to B1
+  connect Q1.c to C1
+  connect Q1.e to E1
+  connect RC1.p1 to vcc
+  connect RC1.p2 to C1
+  connect RE1A.p1 to E1
+  connect RE1A.p2 to E1B
+  connect RE1B.p1 to E1B
+  connect RE1B.p2 to gnd
+  connect CE1.p1 to E1B
+  connect CE1.p2 to gnd
+
+  // ---- Stage 2: CE (VAS) ----
+  capacitor C12 22uF
+  resistor R3 22k
+  resistor R4 4.75k   // trimmed for ~0.08 V output offset
+  transistor Q2 npn BC547
+  resistor RE2A 47
+  resistor RE2B 330
+  capacitor CE2 1000uF
+  resistor RC2 2.7k
+  connect C12.p1 to C1
+  connect C12.p2 to B2
+  connect R3.p1 to gnd
+  connect R3.p2 to B2
+  connect R4.p1 to B2
+  connect R4.p2 to vee
+  connect Q2.b to B2
+  connect Q2.c to PB
+  connect Q2.e to E2
+  connect RE2A.p1 to E2
+  connect RE2A.p2 to E2B
+  connect RE2B.p1 to E2B
+  connect RE2B.p2 to vee
+  connect CE2.p1 to E2B
+  connect CE2.p2 to vee
+  connect RC2.p1 to vcc
+  connect RC2.p2 to NB
+
+  // Vbe multiplier bias spreader between the driver bases
+  transistor Q5 npn BC547
+  resistor R5 2.4k    // sets ~25 mA output quiescent current
+  resistor R6 1k
+  capacitor CB 100uF
+  connect Q5.c to NB
+  connect Q5.e to PB
+  connect Q5.b to VB5
+  connect R5.p1 to NB
+  connect R5.p2 to VB5
+  connect R6.p1 to VB5
+  connect R6.p2 to PB
+  connect CB.p1 to NB
+  connect CB.p2 to PB
+
+  // ---- Stage 3: complementary emitter-follower drivers ----
+  transistor Q3 npn BD139
+  transistor Q4 pnp BD140
+  resistor RD1 220
+  resistor RD2 220
+  connect Q3.c to vcc
+  connect Q3.b to NB
+  connect Q3.e to DN
+  connect Q4.c to vee
+  connect Q4.b to PB
+  connect Q4.e to DP
+  connect RD1.p1 to DN
+  connect RD1.p2 to out
+  connect RD2.p1 to DP
+  connect RD2.p2 to out
+
+  // ---- Stage 4: class-AB output ----
+  transistor Q6 npn TIP31C
+  transistor Q7 pnp TIP32C
+  resistor REN 0.33
+  resistor REP 0.33
+  connect Q6.c to vcc
+  connect Q6.b to DN
+  connect Q6.e to EN
+  connect Q7.c to vee
+  connect Q7.b to DP
+  connect Q7.e to EP
+  connect REN.p1 to EN
+  connect REN.p2 to out
+  connect REP.p1 to EP
+  connect REP.p2 to out
+}

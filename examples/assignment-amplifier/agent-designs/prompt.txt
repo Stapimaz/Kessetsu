@@ -1,0 +1,8 @@
+I'm an electrical engineering student. My analog electronics assignment is in ASSIGNMENT.md in this folder, and my instructor's test bench is bench.kess. I have the Kessetsu MCP tools connected.
+
+Please design the amplifier for me:
+1. Read ASSIGNMENT.md and bench.kess. Use kessetsu_guide / kessetsu_capabilities if you need the .kess syntax.
+2. Write my design to design.kess (it must define module Amplifier(in, out, vcc, vee, gnd)).
+3. Check it with the kessetsu_test tool, passing my design file as the circuit and bench_path set to the bench.kess file in this folder. Iterate on design.kess until every check passes. Do not edit bench.kess.
+4. When all checks pass (or if you are truly stuck), call kessetsu_test once more with report_path set to report.md and overwrite true.
+5. Finally reply with a short summary: the topology you chose, the key component values, which checks passed, and anything that confused you about Kessetsu (syntax, tools, error messages) so the tool can be improved.

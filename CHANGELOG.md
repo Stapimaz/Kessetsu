@@ -33,6 +33,9 @@ Release 1.7.0 makes a PASS harder to fake and easier to trust. Human-owned test 
 
 ### Agent experience
 
+- `examples/assignment-amplifier/agent-designs/` keeps both agent designs, unchanged apart from a provenance header, with the exact request they received; a regression test runs them against the bench.
+- Human CLI assertion lines print limits and measured values with four significant digits (`>= 1000 (actual: 1143.8)`); JSON keeps full precision.
+
 Two fresh-context agents (Claude Opus 5.5 and Gemini 4 Neon through MCP) each designed the four-stage amplifier from the assignment text and bench alone and passed all eleven checks in about five minutes. Their friction reports drove these fixes:
 
 - A leading UTF-8 byte-order mark (written by Windows PowerShell 5 and some editors) no longer breaks parsing of `.kess`, benches, requirements or SPICE input.

@@ -110,7 +110,43 @@ module Amplifier(in, out, vcc, vee, gnd) {
     assert!(
         violations
             .iter()
-            .any(|v| v.message.contains("is a `opamp` inside DUT instance U1")),
+            .any(|v| v.message.contains("is an `opamp` inside DUT instance U1")),
         "{violations:?}"
     );
+}
+
+#[test]
+fn agent_designs_still_pass_the_unchanged_bench() {
+    let runner = NgspiceRunner::discover();
+    if !runner.executable().exists() {
+        eprintln!("ngspice not available; skipping agent design regression");
+        return;
+    }
+    let bench = example("bench.kess");
+    for file in [
+        "agent-designs/claude-opus-5.5.kess",
+        "agent-designs/gemini-4-neon.kess",
+    ] {
+        let composition = compose_bench(&bench, &example(file)).expect("bench composes");
+        let report = compile_source(&composition.source, CompileOptions::default());
+        assert!(!report.has_errors(), "{file}: {:?}", report.diagnostics);
+        let circuit = report.ir.as_ref().expect("typed IR");
+        assert!(composition.check_policies(circuit).is_empty(), "{file}");
+        let simulation = runner
+            .run(
+                &SimulationRequest::new(
+                    report.spice_netlist.clone().expect("netlist"),
+                    circuit.analyses.clone(),
+                ),
+                &CancellationToken::new(),
+            )
+            .expect("ngspice launches");
+        assert!(simulation.succeeded(), "{file}: {:?}", simulation.errors);
+        let assertions = evaluate_assertions(circuit, &simulation);
+        assert_eq!(
+            assertions.summary.passed, 11,
+            "{file}: {:?}",
+            assertions.assertions
+        );
+    }
 }
