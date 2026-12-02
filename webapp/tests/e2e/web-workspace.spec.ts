@@ -120,7 +120,7 @@ test('guides missing and mismatched local model files to the binding dialog', as
   await expect(page.getByLabel('Diagnostics')).toContainText('KES-C016');
   await expect(details).toContainText('Verification failed');
   await details.getByRole('button', { name: 'Use bundled example file' }).click();
-  await expect(details).toContainText('Verified');
+  await expect(details).toContainText('hash matches');
   await details.getByRole('button', { name: 'Close circuit details' }).click();
   await expect(page.getByTestId('compile-success')).toBeVisible();
   await expect(simulation.getByRole('button', { name: 'Run simulation', exact: true })).toBeEnabled();
