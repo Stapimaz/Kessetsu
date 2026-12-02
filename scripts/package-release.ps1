@@ -66,6 +66,7 @@ Copy-Item -LiteralPath (Join-Path $repoRoot "examples/models") -Destination (Joi
 Copy-Item -LiteralPath (Join-Path $repoRoot "examples/studies") -Destination (Join-Path $examplesDirectory "studies") -Recurse
 Copy-Item -LiteralPath (Join-Path $repoRoot "examples/research") -Destination (Join-Path $examplesDirectory "research") -Recurse
 Copy-Item -LiteralPath (Join-Path $repoRoot "examples/notebooks") -Destination (Join-Path $examplesDirectory "notebooks") -Recurse
+Copy-Item -LiteralPath (Join-Path $repoRoot "examples/assignment-amplifier") -Destination (Join-Path $examplesDirectory "assignment-amplifier") -Recurse
 $pythonDirectory = Join-Path $stage "python"
 New-Item -ItemType Directory -Path $pythonDirectory -Force | Out-Null
 Copy-Item -LiteralPath (Join-Path $repoRoot "python/pyproject.toml") -Destination (Join-Path $pythonDirectory "pyproject.toml")
