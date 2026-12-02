@@ -1,17 +1,34 @@
 # Kessetsu
 
-[Web Hub](https://kessetsu.com/) · [Install CLI](https://kessetsu.com/install/) · [Documentation](docs/README.md) · [Agent Workflow](docs/guides/agent-workflow.md) · [Tutorial](docs/guides/tutorial.md) · [Supported domain](docs/reference/supported-domain.md)
+[Web Hub](https://kessetsu.com/) · [Install CLI & MCP](https://kessetsu.com/install/) · [Documentation](docs/README.md) · [Agent workflow](docs/guides/agent-workflow.md) · [Amplifier example](examples/assignment-amplifier/) · [Supported domain](docs/reference/supported-domain.md)
 
-Kessetsu is a verification, ERC, automatic-schematic and EDA handoff platform for analog circuits. Give it readable `.kess` source or a supported Ngspice netlist (`.cir`/`.sp`), pin acceptance criteria in a separate `.kessreq` file, and let Kessetsu check electrical rules, run Ngspice, evaluate requirements (`PASS`/`FAIL`), render a connectivity-verified schematic, and export to KiCad, LTspice, or BOM CSV. Every surface—human CLI, versioned JSON CLI, `kess mcp` stdio server for AI agents, and the zero-account Web Hub—uses the same Rust Core.
+**Know whether your circuit meets the spec.** Kessetsu runs a circuit through Ngspice and checks each requirement (gain, bandwidth, output power, distortion, impedance and more) as PASS or FAIL with the measured value. A human-owned **bench** holds the supplies, input, load, analyses and limits; the design under test only supplies a module, so neither a person nor an AI agent can pass by changing the test. Kessetsu also draws a connectivity-checked schematic and exports KiCad, LTspice, SPICE and a BOM. The same Rust core runs as a CLI, in the browser (nothing is uploaded) and as an MCP server for AI agents.
 
 ```text
-Requirements (.kessreq) + Circuit (.kess or SPICE) → ERC (check) → Ngspice + Assert (test) → Schematic & KiCad/BOM
+$ kess test claude-opus-5.5.kess --bench ../bench.kess
+[PASS] KES-T001 gain_at(V(OUT),V(IN),1kHz) >= 1000 (actual: 1143.8)
+[PASS] KES-T003 lower_cutoff(V(OUT),V(IN),1kHz) <= 20 Hz (actual: 4.518 Hz)
+[PASS] KES-T004 upper_cutoff(V(OUT),V(IN),1kHz) >= 20 kHz (actual: 697.2 kHz)
+[PASS] KES-T005 output_power(V(OUT),RL,10ms,20ms) >= 2 W (actual: 2.897 W)
+[PASS] KES-T006 thd(V(OUT),1kHz,10ms,20ms,hann) < 3 % (actual: 0.36 %)
+[PASS] KES-T007 supply_power(V(VCC),I(VP),V(VEE),I(VN),10ms,20ms) <= 10 W (actual: 8.382 W)
+[PASS] KES-T009 impedance(V(OUT2),I(VT),1kHz) <= 2 Ω (actual: 1.026 Ω)
+...
+[SUCCESS] All assertions passed.
 ```
 
-When a student or engineer tells an AI agent *"design this circuit with Kessetsu"*, the agent follows a traceable, testable loop without needing a custom prompt for Ngspice scripting, raw output parsing, or file organization. See the [Agent design workflow](docs/guides/agent-workflow.md).
+That is a four-stage discrete audio amplifier (±15 V, 8 Ω) that a fresh Claude Opus agent designed through `kess mcp` from the assignment text and bench alone, in under five minutes; a Gemini agent passed with a different topology. Both designs, the bench and a reference design are in [`examples/assignment-amplifier`](examples/assignment-amplifier/).
+
+- **Students:** give your AI agent the assignment and the bench; it designs against real simulation, and you get the circuit, a schematic, an LTspice file and a filled-in performance table (`--report`).
+- **Engineers:** keep the SPICE netlists you have (`.SUBCKT` works as the design under test), put supplies, loads and limits in a bench, and run `kess test` locally or in CI.
+
+Before simulating, Kessetsu's electrical rules check rejects circuits Ngspice would "solve" with meaningless numbers, such as a net with no DC path to ground (Ngspice reports 10 mV for 1 mA into an isolated 1 µF) or a loop of voltage sources. A PASS is simulation evidence for the stated models and conditions, not a hardware guarantee.
 
 ## Current capabilities
 
+- Human-owned test benches (`kess test design --bench bench.kess`, MCP `bench`/`bench_path`) with `dut` policies that reject ideal sources, design-declared models, precharged nodes and non-positive passives inside the design under test
+- Structural ERC before simulation: nets without a DC path to ground, voltage-source/inductor loops, dangling nets, with Ngspice messages translated back to source names
+- `impedance` and `supply_power` measurements, datasheet-anchored `BC337`/`BD139`/`BD140`/`TIP31C`/`TIP32C` models, and a Markdown performance report (`--report`)
 - Direct `.kess` and supported SPICE netlist (`--input auto|kess|spice`) input across `check`, `compile`, `simulate`, `test`, `render`, and `export`, including 36 built-in semiconductor and op-amp models (37 names including `J2N5457` alias: `1N5819`, `LED_RED/GREEN/BLUE/WHITE`, Zener breakdown diodes, `BC547`/`BC557`, `BC337`, `BD139`/`BD140`, `TIP31C`/`TIP32C`, `2N7000`/`BSS84`/`IRF9540`, `J201`, `LM358`, `TL072`, and more), diode pin aliases (`anode`/`cathode`, `a`/`k`), inline `.model` (`D`/`NPN`/`PNP`/`NMOS`/`PMOS`/`NJF`/`PJF`/`SW`), linear dependent sources (`vcvs`/`vccs`/`ccvs`/`cccs` and SPICE `E`/`G`/`F`/`H`), coupled inductors (`couple` / `K`), 4-terminal MOSFET bulk connections, `.param` math expressions, RKM notation, node `initial` conditions (`.ic`), flexible `pwl` waveforms, and embedded `.SUBCKT` conversion
 - Built-in `kess mcp` stdio server exposing 12 MCP tools (`kessetsu_guide`, `kessetsu_capabilities`, `kessetsu_check`, `kessetsu_simulate`, `kessetsu_test`, `kessetsu_render_schematic`, `kessetsu_export`, `kessetsu_import_spice`, `kessetsu_tool`, `kessetsu_study_plan`, `kessetsu_study_run`, and `kessetsu_share_link`) plus the `design_circuit` prompt
 - Clickable Web Hub share URLs (`kess share` CLI and `kessetsu_share_link` MCP) and repeatable `kess simulate --measure <EXPR>` simulation queries

@@ -2789,9 +2789,10 @@ fn print_assertion_result(result: &AssertionResult) {
         AssertionStatus::Error => "\x1b[31m[ERROR]\x1b[0m",
         AssertionStatus::Skipped => "\x1b[33m[SKIPPED]\x1b[0m",
     };
+    // Human output uses four significant digits; JSON keeps full precision.
     let actual = result
         .actual
-        .map(|actual| format_quantity(actual, result.unit))
+        .map(|actual| kessetsu_core::report::readable_quantity(actual, result.unit))
         .unwrap_or_else(|| "not available".to_string());
     println!(
         "{} {} {}({}) {} {} (actual: {})",
@@ -2800,7 +2801,7 @@ fn print_assertion_result(result: &AssertionResult) {
         result.metric,
         result.signal,
         result.comparator,
-        format_quantity(result.threshold, result.unit),
+        kessetsu_core::report::readable_quantity(result.threshold, result.unit),
         actual
     );
     if let Some(message) = &result.message {

@@ -560,11 +560,16 @@ pub fn check_dut_policies(
                 continue;
             };
             let keyword = source_keyword(&comp.kind);
+            let article = if keyword.starts_with(['a', 'e', 'i', 'o', 'u']) {
+                "an"
+            } else {
+                "a"
+            };
             if policy.forbidden.iter().any(|kind| kind == keyword) {
                 let mut diagnostic = bench_error(
                     "KES-B002",
                     format!(
-                        "DUT policy: {} is a `{keyword}` inside DUT instance {instance}; the bench forbids `{keyword}` inside `{}`. The design must produce this behavior from real components (the bench author can add `allow {keyword}` to the dut line).",
+                        "DUT policy: {} is {article} `{keyword}` inside DUT instance {instance}; the bench forbids `{keyword}` inside `{}`. The design must produce this behavior from real components (the bench author can add `allow {keyword}` to the dut line).",
                         comp.id, policy.module
                     ),
                     Some(policy.line),
