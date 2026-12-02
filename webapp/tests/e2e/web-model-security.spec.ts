@@ -4,10 +4,15 @@ import { readFileSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 
 async function replaceSource(page: Page, source: string) {
-  await page.locator('.monaco-editor').click();
-  await page.keyboard.press('ControlOrMeta+A');
-  await page.keyboard.press('Backspace');
-  await expect(page.getByTestId('compile-success')).not.toBeVisible();
+  await expect(page.locator('.monaco-editor')).toBeVisible();
+  // Under a loaded test machine the first click can land before Monaco takes
+  // focus, so select-all would miss the editor; retry the clearing gesture.
+  await expect(async () => {
+    await page.locator('.monaco-editor').click();
+    await page.keyboard.press('ControlOrMeta+A');
+    await page.keyboard.press('Backspace');
+    await expect(page.getByTestId('compile-success')).not.toBeVisible({ timeout: 2_000 });
+  }).toPass({ timeout: 15_000 });
   await page.keyboard.insertText(source);
 }
 
