@@ -13,7 +13,6 @@ import productVersionSource from '../../../VERSION?raw';
 import { analyticsEnabled, countPage } from '../analytics';
 import '../landing.css';
 import { BrandWordmark } from './BrandWordmark';
-import { HeroConsole } from './HeroConsole';
 import { WebHubPreview } from './WebHubPreview';
 
 const exports = ['SVG', 'PNG', 'PDF', 'Schematic JSON', 'SPICE', 'KiCad', 'LTspice', 'BOM CSV', 'Handoff JSON'];
@@ -69,7 +68,30 @@ export function LandingPage() {
           </div>
         </div>
 
-        <HeroConsole />
+        <div className="hero-console" aria-label="Kessetsu agent verification example">
+          <div className="console-bar">
+            <span /><span /><span />
+            <code>rc_low_pass.kess · 1 kHz filter</code>
+            <small className="console-bar-tag">Browser · AI · CLI</small>
+          </div>
+          <div className="requirement-note">
+            <small>1. CIRCUIT &amp; TARGET REQUIREMENTS</small>
+            <p>First-order RC low-pass filter (R1 = 1 kΩ, C1 = 159.15 nF) · Verify −3 dB cutoff ≈ 1 kHz and −45° phase</p>
+          </div>
+          <pre><span className="prompt">$</span> kess test rc_low_pass.kess{`\n`}
+<span className="muted">check 01</span>  <span className="pass">PASS</span>  dc passband gain  = 1.000      <span className="muted">(requires &gt; 0.99)</span>{`\n`}
+<span className="muted">check 02</span>  <span className="pass">PASS</span>  -3 dB cutoff      = 1.000 kHz  <span className="muted">(requires 990 Hz .. 1.01 kHz)</span>{`\n`}
+<span className="muted">check 03</span>  <span className="pass">PASS</span>  phase @ 1.000 kHz = -45.0°     <span className="muted">(requires -46° .. -44°)</span></pre>
+          <div className="console-artifacts">
+            <span>Connections: 0 warnings</span>
+            <span>Auto-Schematic: SVG / PNG</span>
+            <span>Exports: KiCad · LTspice · SPICE · BOM</span>
+          </div>
+          <div className="console-result">
+            <span><Check size={15} /> 3 / 3 engineering requirements passed</span>
+            <small>Ngspice verified · Ready to export</small>
+          </div>
+        </div>
       </section>
 
       <section className="landing-section modes-section" id="modes" aria-labelledby="modes-title">
@@ -137,8 +159,8 @@ export function LandingPage() {
         <ol className="workflow-grid">
           <li>
             <span className="step-number">01</span>
-            <strong>Own the test bench</strong>
-            <p>Put the supplies, input, load and limits—gain, cutoff, power, distortion—in a bench file you own. The AI only writes the circuit, and ideal sources or self-declared models inside it are rejected.</p>
+            <strong>Set the goal (bench)</strong>
+            <p>Write the target limits—gain, cutoff, power, distortion—together with the supplies, input and load in a bench file. The AI designs the circuit; the bench decides whether it passes.</p>
           </li>
           <li>
             <span className="step-number">02</span>
@@ -171,14 +193,13 @@ export function LandingPage() {
             high-readability plots, and export engineering artifacts without an account.
           </p>
           <ul className="check-list">
-            <li><Check size={16} /> Click any component or wire for live <code>ΔV</code>/<code>I</code>/<code>P</code> probing &amp; <code>-10%</code>/<code>+10%</code> quick-tweak</li>
-            <li><Check size={16} /> Interactive OP, DC, AC &amp; transient plots with 1-click waveform plotting &amp; PASS/FAIL checks</li>
-            <li><Check size={16} /> Clickable Web Hub URLs via <code>kess share</code> / <code>kessetsu_share_link</code> and 4 circuit calculators</li>
+            <li><Check size={16} /><span>Click a part or wire to read its voltage, current and power</span></li>
+            <li><Check size={16} /><span>Bode, transient and DC plots with PASS/FAIL checks</span></li>
+            <li><Check size={16} /><span>Share a circuit as a link, or start from one of <a href={`${import.meta.env.BASE_URL}tools/`}>four calculators</a></span></li>
           </ul>
           <p className="scope-note">
-            Includes 36 built-in semiconductor &amp; op-amp models (<code>LM358</code>, <code>TL072</code>, <code>BD139</code>, <code>TIP31C</code>, <code>IRF9540</code>, <code>BC547</code>, <code>1N5819</code>, <code>LED_*</code>) plus local device files.{' '}
-            <a href={`${import.meta.env.BASE_URL}tools/`}>Try the 4 calculators</a> (divider, RC low-pass, non-inverting op-amp, Zener regulator),{' '}
-            <a href={`${import.meta.env.BASE_URL}docs/guides/tutorial/`}>follow the tutorial</a>, or{' '}
+            36 built-in transistor, diode and op-amp models, or your own model files.{' '}
+            <a href={`${import.meta.env.BASE_URL}docs/guides/tutorial/`}>Follow the tutorial</a> or{' '}
             <a href={`${import.meta.env.BASE_URL}docs/guides/spice-import/`}>bring an existing SPICE netlist</a>.
           </p>
           <details className="hub-advanced">
