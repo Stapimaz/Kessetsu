@@ -1,11 +1,11 @@
 import { Activity, Check, CircuitBoard, Code2, Columns2 } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { type CSSProperties, useEffect, useRef, useState } from 'react';
 import { BrandWordmark } from './BrandWordmark';
 import { firstExample, type HubPreviewExample, loadMoreExamples } from './hubPreviewExamples';
 
 type PlayState = 'static' | 'armed' | 'playing';
 
-/** How long an example stays on screen, including its ~3 s drawing animation. */
+/** How long an example stays on screen, including its ~2.5 s reveal. */
 const HOLD_MS = 7000;
 const FADE_MS = 450;
 
@@ -88,7 +88,7 @@ export function WebHubPreview() {
       <div className="preview-header">
         <div className="preview-header-left">
           <BrandWordmark />
-          <span className="preview-doc-pill">{example.file}</span>
+          <span key={example.file} className="preview-doc-pill">{example.file}</span>
         </div>
         <div className="preview-mode-tabs" aria-hidden="true">
           <span><CircuitBoard size={10} /> Schematic</span>
@@ -100,7 +100,11 @@ export function WebHubPreview() {
       <div className="preview-workspace">
         <section className="preview-source" aria-label="Circuit source preview">
           <strong><Code2 size={13} /> Source (.kess or SPICE)</strong>
-          <pre key={example.file} tabIndex={0}>{example.source}</pre>
+          <pre key={example.file} tabIndex={0}>
+            {example.source.split('\n').map((line, row) => (
+              <span className="code-line" style={{ '--line': row } as CSSProperties} key={row}>{line || ' '}</span>
+            ))}
+          </pre>
         </section>
         <div className="preview-output">
           <section className="preview-schematic" aria-label="Generated schematic preview">
