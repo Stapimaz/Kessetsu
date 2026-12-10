@@ -30,7 +30,10 @@ const stages = [
     // Phase 6 expansion (initial conditions, differential V(A, B), periodic/harmonic metrics,
     // 6 built-in semiconductor models, and 2 new engineering calculators in Core/Monaco/Web Hub):
     // measured 3220 KiB (3297559 B). Retain roughly 40 KiB headroom; landing and Ngspice budgets unchanged.
-    budget_gzip_bytes: 3260 * 1024,
+    // 1.7.0 measured 3257 KiB. 1.7.1 schematic layout rules (feedback-first legalization, switch
+    // orientation, source ordering, unnamed rails) grew the Core WASM by 12.9 KB gzip to 3269 KiB;
+    // budget restored to roughly 40 KiB headroom.
+    budget_gzip_bytes: 3310 * 1024,
     assets: select('editor activation', [/^WorkspaceApp-.*\.js$/, /^WorkspaceApp-.*\.css$/, /^editor\.worker-.*\.js$/, /^kessetsu_core_bg-.*\.wasm$/]),
   },
   {
