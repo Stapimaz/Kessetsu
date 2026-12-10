@@ -493,12 +493,53 @@ fn side_vector(side: PinSide) -> (i32, i32) {
     }
 }
 
+/// A supply net without a supply name has no rail marker and is drawn with wires.
+fn is_wired_rail(net: NetId, graph: &NetlistGraph, supplies: &BTreeSet<NetId>) -> bool {
+    supplies.contains(&net) && !is_supply_name(&graph.get_net_name(net))
+}
+
+fn powers_wired_rail(
+    component: &IRComponent,
+    graph: &NetlistGraph,
+    supplies: &BTreeSet<NetId>,
+) -> bool {
+    ["plus", "minus"]
+        .into_iter()
+        .filter_map(|pin| graph.get_net(&component.id, pin))
+        .any(|net| is_wired_rail(net, graph, supplies))
+}
+
+/// Stand a two-pin passive on a wired rail upright with the rail end on top.
+fn wired_rail_orientation(
+    component: &IRComponent,
+    graph: &NetlistGraph,
+    supplies: &BTreeSet<NetId>,
+) -> Option<Orientation> {
+    if !is_two_pin_passive(&component.kind) {
+        return None;
+    }
+    let p1 = graph.get_net(&component.id, "p1")?;
+    let p2 = graph.get_net(&component.id, "p2")?;
+    if is_wired_rail(p1, graph, supplies) && p2 != NetId::GROUND {
+        Some(Orientation::Down)
+    } else if is_wired_rail(p2, graph, supplies) && p1 != NetId::GROUND {
+        Some(Orientation::Up)
+    } else {
+        None
+    }
+}
+
 fn orientation_for(component: &IRComponent, graph: &NetlistGraph) -> Orientation {
     if matches!(
         component.kind,
         ComponentKind::VoltageSource | ComponentKind::CurrentSource
     ) {
         return Orientation::Down;
+    }
+    // Turn the switched path into a left-to-right signal path along the top
+    // (p1 left, p2 right) with the control pins below it.
+    if component.kind == ComponentKind::Switch {
+        return Orientation::Up;
     }
     if matches!(
         component.kind,
@@ -636,6 +677,44 @@ fn supply_nets(circuit: &CircuitIR, graph: &NetlistGraph) -> BTreeSet<NetId> {
             {
                 result.insert(net);
             }
+        }
+    }
+    // An unnamed rail: a grounded DC voltage source feeding two or more other
+    // pins (for example the collector and bias resistors of a transistor stage).
+    for source in &circuit.components {
+        if !matches!(
+            source.parameters,
+            ComponentParams::VoltageSource {
+                value: SourceValue::Dc(_)
+            }
+        ) {
+            continue;
+        }
+        let plus = graph.get_net(&source.id, "plus");
+        let minus = graph.get_net(&source.id, "minus");
+        let rail = match (plus, minus) {
+            (Some(rail), Some(NetId::GROUND)) | (Some(NetId::GROUND), Some(rail))
+                if rail != NetId::GROUND =>
+            {
+                rail
+            }
+            _ => continue,
+        };
+        let fed_pins = circuit
+            .components
+            .iter()
+            .filter(|component| component.id != source.id)
+            .map(|component| {
+                component_definition(&component.kind)
+                    .pins
+                    .iter()
+                    .filter(|pin| graph.get_net(&component.id, pin.name) == Some(rail))
+                    .count()
+            })
+            .sum::<usize>();
+        // A user-named net stays a signal unless its name is a supply name.
+        if fed_pins >= 2 && !is_explicit_name(circuit, &graph.get_net_name(rail)) {
+            result.insert(rail);
         }
     }
     result
@@ -905,6 +984,33 @@ fn feedback_orientation(
     } else {
         None
     }
+}
+
+/// Keep an amplifier's feedback network directly under its stage: feedback
+/// passives first, then grounded passives on the feedback node, then the rest
+/// (for example a load on the previous stage's output that shares the rank).
+fn feedback_group_order(component: &IRComponent, circuit: &CircuitIR, graph: &NetlistGraph) -> u8 {
+    if feedback_owner(component, circuit, graph).is_some() {
+        return 0;
+    }
+    let nets = component_nets(component, graph);
+    if !is_two_pin_passive(&component.kind) || !nets.contains(&NetId::GROUND) {
+        return 2;
+    }
+    let on_feedback_node = circuit.components.iter().any(|candidate| {
+        candidate.id != component.id
+            && feedback_owner(candidate, circuit, graph).is_some_and(|owner| {
+                component_definition(&owner.kind)
+                    .pins
+                    .iter()
+                    .filter(|pin| pin.flow == PinFlow::Input)
+                    .filter_map(|pin| graph.get_net(&owner.id, pin.name))
+                    .any(|net| {
+                        nets.contains(&net) && component_nets(candidate, graph).contains(&net)
+                    })
+            })
+    });
+    if on_feedback_node { 1 } else { 2 }
 }
 
 fn connected_pin_count(circuit: &CircuitIR, graph: &NetlistGraph, net: NetId) -> usize {
@@ -2911,6 +3017,7 @@ fn place_components(
     for components in layers.values_mut() {
         components.sort_by_key(|component| {
             (
+                feedback_group_order(component, circuit, graph),
                 complementary_branch_order(component, circuit, graph, supplies),
                 component.id.as_str(),
             )
@@ -2941,9 +3048,29 @@ fn place_components(
         MAIN_Y + 7 + i32::try_from(max_main_count.saturating_sub(1)).unwrap_or(i32::MAX / 7) * 7;
     let mut result = Vec::new();
     let mut power_index = 0_i32;
+    let source_columns: Vec<Vec<String>> = layers
+        .iter()
+        .filter(|((_, lane), components)| {
+            *lane == PlacementLane::Main
+                && components.len() > 1
+                && components.iter().all(|component| {
+                    matches!(
+                        component.kind,
+                        ComponentKind::VoltageSource | ComponentKind::CurrentSource
+                    )
+                })
+        })
+        .map(|(_, components)| {
+            components
+                .iter()
+                .map(|component| component.id.clone())
+                .collect()
+        })
+        .collect();
     for ((rank, lane), components) in layers {
         for (index, component) in components.iter().enumerate() {
             let orientation = feedback_orientation(component, circuit, graph)
+                .or_else(|| wired_rail_orientation(component, graph, supplies))
                 .unwrap_or_else(|| orientation_for(component, graph));
             let rank_x = 4 + i32::try_from(rank).unwrap_or(i32::MAX / rank_spacing) * rank_spacing;
             let index = i32::try_from(index).unwrap_or(i32::MAX / 6);
@@ -2992,7 +3119,14 @@ fn place_components(
                     }
                 }
                 PlacementLane::PowerBlock => {
-                    let point = Point::new(1 + power_index * 5, power_y);
+                    // A rail drawn as wires (no supply-name marker) starts at
+                    // the top left so it runs along the top of the drawing.
+                    let y = if powers_wired_rail(component, graph, supplies) {
+                        MAIN_Y - 4
+                    } else {
+                        power_y
+                    };
+                    let point = Point::new(1 + power_index * 5, y);
                     power_index += 1;
                     point
                 }
@@ -3000,9 +3134,63 @@ fn place_components(
             result.push(placed_component(component, graph, orientation, desired));
         }
     }
+    for column in &source_columns {
+        order_sources_by_targets(column, &mut result);
+    }
     align_grounded_output_loads(circuit, graph, &mut result);
     result.sort_by(|left, right| left.id.cmp(&right.id));
     result
+}
+
+/// Reorder a column of stacked sources so each one sits level with the pins it
+/// drives (barycenter of the target pins). Without this, identifier order can
+/// put a control source above the signal source and cross their wires.
+fn order_sources_by_targets(column: &[String], placed: &mut [SchematicComponent]) {
+    let target_y = |id: &str, placed: &[SchematicComponent]| -> Option<i32> {
+        let source = placed.iter().find(|component| component.id == id)?;
+        let nets: BTreeSet<_> = source
+            .pins
+            .iter()
+            .filter_map(|pin| pin.net)
+            .filter(|net| *net != NetId::GROUND)
+            .collect();
+        let targets: Vec<i32> = placed
+            .iter()
+            .filter(|component| !column.contains(&component.id))
+            .flat_map(|component| component.pins.iter())
+            .filter(|pin| pin.net.is_some_and(|net| nets.contains(&net)))
+            .map(|pin| pin.point.y)
+            .collect();
+        let count = i32::try_from(targets.len()).ok()?;
+        (count > 0).then(|| targets.iter().sum::<i32>() * 10 / count)
+    };
+    let mut slots: Vec<(String, i32)> = column
+        .iter()
+        .filter_map(|id| {
+            placed
+                .iter()
+                .find(|component| &component.id == id)
+                .map(|component| (id.clone(), component.origin.y))
+        })
+        .collect();
+    if slots.len() != column.len() {
+        return;
+    }
+    let mut keyed: Vec<(i32, usize, String)> = Vec::new();
+    for (index, (id, _)) in slots.iter().enumerate() {
+        let Some(y) = target_y(id, placed) else {
+            return;
+        };
+        keyed.push((y, index, id.clone()));
+    }
+    keyed.sort();
+    slots.sort_by_key(|(_, y)| *y);
+    for ((_, _, id), (_, slot_y)) in keyed.iter().zip(&slots) {
+        if let Some(component) = placed.iter_mut().find(|component| &component.id == id) {
+            let dy = *slot_y - component.origin.y;
+            translate_component(component, 0, dy);
+        }
+    }
 }
 
 fn build_nets(
@@ -3074,14 +3262,45 @@ fn placement_envelope(component: &SchematicComponent, labels: &[NetLabel]) -> Re
     bounds
 }
 
+/// Legalization settles components one at a time and moves later ones out of
+/// the way, so anchors go first: active devices, then their feedback network,
+/// then everything else (identifier order inside each group).
+fn legalization_priority(circuit: &CircuitIR, graph: &NetlistGraph) -> BTreeMap<String, u8> {
+    circuit
+        .components
+        .iter()
+        .map(|component| {
+            let priority = match component.kind {
+                ComponentKind::OpAmp
+                | ComponentKind::BJT(_)
+                | ComponentKind::MOSFET(_)
+                | ComponentKind::JFET(_)
+                | ComponentKind::ExternalDevice(crate::ir::ExternalDeviceFamily::Comparator) => 0,
+                _ => 1 + feedback_group_order(component, circuit, graph),
+            };
+            (component.id.clone(), priority)
+        })
+        .collect()
+}
+
 fn legalize_placement(
     circuit: &CircuitIR,
     nets: &[SchematicNet],
     components: &mut [SchematicComponent],
+    priority: &BTreeMap<String, u8>,
 ) -> Result<(), SchematicError> {
     let labels = build_semantic_labels(circuit, components, nets)?;
     let mut settled: Vec<(Rect, bool)> = Vec::new();
-    for component in components {
+    let mut order: Vec<usize> = (0..components.len()).collect();
+    order.sort_by_key(|index| {
+        let component = &components[*index];
+        (
+            priority.get(&component.id).copied().unwrap_or(u8::MAX),
+            component.id.clone(),
+        )
+    });
+    for index in order {
+        let component = &mut components[index];
         let bounds = placement_envelope(component, &labels);
         let label_only = component.pins.iter().all(|pin| {
             pin.net.is_none()
@@ -3228,6 +3447,10 @@ struct RoutingContext<'a> {
     annotations: &'a [Rect],
 }
 
+/// Grid cost of crossing a foreign wire. A clear hop reads better than a long
+/// loop around the drawing, so a crossing costs about one short detour.
+const CROSSING_COST: u32 = 24;
+
 fn route_grid(
     start: Point,
     goal: Point,
@@ -3292,7 +3515,7 @@ fn route_grid(
             let crossing_cost = occupied
                 .get(&next)
                 .filter(|occupied_net| **occupied_net != net)
-                .map_or(0, |_| 10_000);
+                .map_or(0, |_| CROSSING_COST);
             let next_cost = cost + 1 + bend_cost + crossing_cost;
             let next_state = (next, next_direction as u8);
             if costs
@@ -4550,7 +4773,8 @@ pub fn generate_schematic(circuit: &CircuitIR) -> Result<Schematic, SchematicErr
     let supplies = supply_nets(circuit, &graph);
     let mut components = place_components(circuit, &graph, &supplies);
     let nets = build_nets(circuit, &graph, &supplies);
-    legalize_placement(circuit, &nets, &mut components)?;
+    let priority = legalization_priority(circuit, &graph);
+    legalize_placement(circuit, &nets, &mut components, &priority)?;
     let mut labels = build_semantic_labels(circuit, &components, &nets)?;
     let (mut wires, mut junctions, mut crossings, routed_labels) =
         route_schematic(circuit, &components, &nets, labels, &[])?;
@@ -4571,7 +4795,7 @@ pub fn generate_schematic(circuit: &CircuitIR) -> Result<Schematic, SchematicErr
                         .position(|component| component.id == id)
                         .unwrap();
                     translate_component(&mut components[index], 0, 4);
-                    legalize_placement(circuit, &nets, &mut components)?;
+                    legalize_placement(circuit, &nets, &mut components, &priority)?;
                     labels = build_semantic_labels(circuit, &components, &nets)?;
                 }
             }
