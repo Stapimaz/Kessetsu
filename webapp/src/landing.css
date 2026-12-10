@@ -139,6 +139,52 @@
 .console-result span { display: flex; align-items: center; gap: 7px; color: #86efac; font-size: 12px; font-weight: 700; }
 .console-result small { color: #718198; font: 10px ui-monospace, monospace; }
 
+/* Hero run: the command types, each check shows RUN and then PASS with its value, then the summary. */
+.console-rerun { display: inline-flex; align-items: center; gap: 5px; margin-left: 8px; padding: 3px 8px; border: 1px solid #263549; border-radius: 999px; color: #94a5bc; background: #131c29; font: 10px ui-monospace, monospace; cursor: pointer; }
+.console-rerun:hover { border-color: #28756c; color: #55e1cc; }
+.console-rerun:focus-visible { outline: 2px solid #55e1cc; outline-offset: 1px; }
+.check-row { display: block; animation: hero-in .2s ease-out both; animation-delay: calc(.75s + var(--step, -1) * .7s); }
+.check-row:first-child { animation-delay: 0s; }
+.typed { display: inline-block; overflow: hidden; vertical-align: bottom; white-space: pre; animation: hero-type .6s steps(var(--chars)) .1s both; }
+.check-state { display: inline-grid; }
+.check-state > span { grid-area: 1 / 1; }
+.check-run { color: #fbbf24; animation: hero-out .1s linear both; animation-delay: calc(1.3s + var(--step) * .7s); }
+.check-state .pass,
+.check-value { animation: hero-pass .45s ease-out both; animation-delay: calc(1.3s + var(--step) * .7s); }
+.console-run .console-artifacts span { animation: hero-in .3s ease-out both; animation-delay: calc(3.3s + var(--step) * .12s); }
+.console-run .console-result { animation: hero-in .35s ease-out 3.6s both; }
+@keyframes hero-in { from { opacity: 0; } to { opacity: 1; } }
+@keyframes hero-out { from { opacity: 1; } to { opacity: 0; } }
+@keyframes hero-type { from { width: 0; } to { width: calc(var(--chars) * 1ch); } }
+@keyframes hero-pass { from { opacity: 0; text-shadow: 0 0 10px rgba(74, 222, 128, .9); } 40% { opacity: 1; } to { opacity: 1; text-shadow: none; } }
+
+/* Web Hub preview: armed (hidden) on mount when below the fold, played when it scrolls into view. */
+.hub-preview.is-armed .preview-generated-schematic .component,
+.hub-preview.is-armed .preview-generated-schematic .ground,
+.hub-preview.is-armed .preview-generated-schematic .net-label,
+.hub-preview.is-armed .preview-generated-schematic .junction,
+.hub-preview.is-armed .preview-results .preview-panel-badge,
+.hub-preview.is-armed .preview-metrics-bar > span,
+.hub-preview.is-armed .preview-metric-pills code { opacity: 0; }
+.hub-preview.is-armed .preview-generated-schematic .wire { stroke-dasharray: 600; stroke-dashoffset: 600; }
+.hub-preview.is-playing .preview-generated-schematic .component,
+.hub-preview.is-playing .preview-generated-schematic .ground,
+.hub-preview.is-playing .preview-generated-schematic .net-label { animation: hero-in .45s ease-out .1s both; }
+.hub-preview.is-playing .preview-generated-schematic .wire { stroke-dasharray: 600; animation: hub-draw .8s ease-in-out .5s both; }
+.hub-preview.is-playing .preview-generated-schematic .junction { animation: hero-in .2s ease-out 1.25s both; }
+.hub-preview.is-playing .preview-results .preview-panel-badge,
+.hub-preview.is-playing .preview-metrics-bar > span { animation: hero-pass .5s ease-out 2.4s both; }
+.hub-preview.is-playing .preview-metric-pills code { animation: hero-in .3s ease-out both; }
+.hub-preview.is-playing .preview-metric-pills code:nth-child(1) { animation-delay: 1.5s; }
+.hub-preview.is-playing .preview-metric-pills code:nth-child(2) { animation-delay: 1.8s; }
+.hub-preview.is-playing .preview-metric-pills code:nth-child(3) { animation-delay: 2.1s; }
+@keyframes hub-draw { from { stroke-dashoffset: 600; } to { stroke-dashoffset: 0; } }
+
+@media (prefers-reduced-motion: reduce) {
+  .check-row, .typed, .check-state .pass, .check-value, .console-run .console-artifacts span, .console-run .console-result { animation: none; }
+  .check-run { visibility: hidden; animation: none; }
+}
+
 .landing-section { padding-block: 104px; border-top: 1px solid rgba(139, 154, 177, .17); }
 .section-heading { max-width: 760px; margin-bottom: 44px; }
 .section-heading h2,
@@ -292,6 +338,7 @@
   .hero-actions .button { width: 100%; }
   .trust-line { align-items: flex-start; flex-direction: column; }
   .console-bar-tag { display: none; }
+  .console-rerun { margin-left: auto; }
   .hero-console pre { font-size: 10px; }
   .console-result { align-items: flex-start; flex-direction: column; }
   .landing-section { padding-block: 78px; }

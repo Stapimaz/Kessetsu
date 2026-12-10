@@ -13,6 +13,7 @@ import productVersionSource from '../../../VERSION?raw';
 import { analyticsEnabled, countPage } from '../analytics';
 import '../landing.css';
 import { BrandWordmark } from './BrandWordmark';
+import { HeroConsole } from './HeroConsole';
 import { WebHubPreview } from './WebHubPreview';
 
 const exports = ['SVG', 'PNG', 'PDF', 'Schematic JSON', 'SPICE', 'KiCad', 'LTspice', 'BOM CSV', 'Handoff JSON'];
@@ -68,30 +69,7 @@ export function LandingPage() {
           </div>
         </div>
 
-        <div className="hero-console" aria-label="Kessetsu agent verification example">
-          <div className="console-bar">
-            <span /><span /><span />
-            <code>rc_low_pass.kess · 1 kHz filter</code>
-            <small className="console-bar-tag">Browser · AI · CLI</small>
-          </div>
-          <div className="requirement-note">
-            <small>1. CIRCUIT &amp; TARGET REQUIREMENTS</small>
-            <p>First-order RC low-pass filter (R1 = 1 kΩ, C1 = 159.15 nF) · Verify −3 dB cutoff ≈ 1 kHz and −45° phase</p>
-          </div>
-          <pre><span className="prompt">$</span> kess test rc_low_pass.kess{`\n`}
-<span className="muted">check 01</span>  <span className="pass">PASS</span>  dc passband gain  = 1.000      <span className="muted">(requires &gt; 0.99)</span>{`\n`}
-<span className="muted">check 02</span>  <span className="pass">PASS</span>  -3 dB cutoff      = 1.000 kHz  <span className="muted">(requires 990 Hz .. 1.01 kHz)</span>{`\n`}
-<span className="muted">check 03</span>  <span className="pass">PASS</span>  phase @ 1.000 kHz = -45.0°     <span className="muted">(requires -46° .. -44°)</span></pre>
-          <div className="console-artifacts">
-            <span>Connections: 0 warnings</span>
-            <span>Auto-Schematic: SVG / PNG</span>
-            <span>Exports: KiCad · LTspice · SPICE · BOM</span>
-          </div>
-          <div className="console-result">
-            <span><Check size={15} /> 3 / 3 engineering requirements passed</span>
-            <small>Ngspice verified · Ready to export</small>
-          </div>
-        </div>
+        <HeroConsole />
       </section>
 
       <section className="landing-section modes-section" id="modes" aria-labelledby="modes-title">
