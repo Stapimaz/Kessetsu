@@ -2,7 +2,7 @@
 
 [Web Hub](https://kessetsu.com/) · [Install CLI & MCP](https://kessetsu.com/install/) · [Documentation](docs/README.md) · [Agent workflow](docs/guides/agent-workflow.md) · [Amplifier example](examples/assignment-amplifier/) · [Supported domain](docs/reference/supported-domain.md)
 
-**Know whether your circuit meets the spec.** Kessetsu runs a circuit through Ngspice and checks each requirement (gain, bandwidth, output power, distortion, impedance and more) as PASS or FAIL with the measured value. A human-owned **bench** holds the supplies, input, load, analyses and limits; the design under test only supplies a module, so neither a person nor an AI agent can pass by changing the test. Kessetsu also draws a connectivity-checked schematic and exports KiCad, LTspice, SPICE and a BOM. The same Rust core runs as a CLI, in the browser (nothing is uploaded) and as an MCP server for AI agents.
+**Circuit engineering you can execute.** Write a circuit in a small text language or bring a SPICE netlist. Kessetsu simulates it with Ngspice, draws the schematic automatically, and checks each requirement (gain, bandwidth, output power, distortion, impedance and more) as PASS or FAIL with the measured value. Export the result to KiCad, LTspice, SPICE and a BOM. The same Rust core runs in the browser (nothing is uploaded), as a CLI for scripts and CI, and as an MCP server so AI agents can design against real simulation.
 
 ```text
 $ kess test claude-opus-5.5.kess --bench ../bench.kess
@@ -26,11 +26,11 @@ Before simulating, Kessetsu's electrical rules check rejects circuits Ngspice wo
 
 ## Current capabilities
 
-- Human-owned test benches (`kess test design --bench bench.kess`, MCP `bench`/`bench_path`) with `dut` policies that reject ideal sources, design-declared models, precharged nodes and non-positive passives inside the design under test
-- Structural ERC before simulation: nets without a DC path to ground, voltage-source/inductor loops, dangling nets, with Ngspice messages translated back to source names
-- `impedance` and `supply_power` measurements, datasheet-anchored `BC337`/`BD139`/`BD140`/`TIP31C`/`TIP32C` models, and a Markdown performance report (`--report`)
 - Direct `.kess` and supported SPICE netlist (`--input auto|kess|spice`) input across `check`, `compile`, `simulate`, `test`, `render`, and `export`, including 36 built-in semiconductor and op-amp models (37 names including `J2N5457` alias: `1N5819`, `LED_RED/GREEN/BLUE/WHITE`, Zener breakdown diodes, `BC547`/`BC557`, `BC337`, `BD139`/`BD140`, `TIP31C`/`TIP32C`, `2N7000`/`BSS84`/`IRF9540`, `J201`, `LM358`, `TL072`, and more), diode pin aliases (`anode`/`cathode`, `a`/`k`), inline `.model` (`D`/`NPN`/`PNP`/`NMOS`/`PMOS`/`NJF`/`PJF`/`SW`), linear dependent sources (`vcvs`/`vccs`/`ccvs`/`cccs` and SPICE `E`/`G`/`F`/`H`), coupled inductors (`couple` / `K`), 4-terminal MOSFET bulk connections, `.param` math expressions, RKM notation, node `initial` conditions (`.ic`), flexible `pwl` waveforms, and embedded `.SUBCKT` conversion
 - Built-in `kess mcp` stdio server exposing 12 MCP tools (`kessetsu_guide`, `kessetsu_capabilities`, `kessetsu_check`, `kessetsu_simulate`, `kessetsu_test`, `kessetsu_render_schematic`, `kessetsu_export`, `kessetsu_import_spice`, `kessetsu_tool`, `kessetsu_study_plan`, `kessetsu_study_run`, and `kessetsu_share_link`) plus the `design_circuit` prompt
+- Structural ERC before simulation: nets without a DC path to ground, voltage-source/inductor loops, dangling nets, with Ngspice messages translated back to source names
+- `impedance` and `supply_power` measurements, datasheet-anchored `BC337`/`BD139`/`BD140`/`TIP31C`/`TIP32C` models, and a Markdown performance report (`--report`)
+- Human-owned test benches (`kess test design --bench bench.kess`, MCP `bench`/`bench_path`) with `dut` policies that reject ideal sources, design-declared models, precharged nodes and non-positive passives inside the design under test
 - Clickable Web Hub share URLs (`kess share` CLI and `kessetsu_share_link` MCP) and repeatable `kess simulate --measure <EXPR>` simulation queries
 - Evaluator-owned, exact-hash `.kessreq` files for agent loops that must not rewrite their own acceptance criteria
 - Rust parser, module flattening, and typed Circuit IR (`kessetsu.compile.v9`)
