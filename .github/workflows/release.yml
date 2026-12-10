@@ -47,14 +47,20 @@ jobs:
         include:
           - runner: windows-2022
             target: windows-x86_64
+            timeout: 30
           - runner: ubuntu-24.04
             target: linux-x86_64
+            timeout: 30
+          # Homebrew stopped building Intel bottles in September 2026, so
+          # Ngspice and its dependencies compile from source on this runner.
           - runner: macos-15-intel
             target: macos-x86_64
+            timeout: 120
           - runner: macos-15
             target: macos-aarch64
+            timeout: 30
     runs-on: ${{ matrix.runner }}
-    timeout-minutes: 30
+    timeout-minutes: ${{ matrix.timeout }}
     steps:
       - uses: actions/checkout@v6
       - name: Install pinned Rust
@@ -67,6 +73,11 @@ jobs:
         run: sudo apt-get update && sudo apt-get install --yes ngspice
       - name: Install Ngspice on macOS
         if: runner.os == 'macOS'
+        env:
+          # Build only what Ngspice needs; do not upgrade unrelated formulae.
+          HOMEBREW_NO_AUTO_UPDATE: '1'
+          HOMEBREW_NO_INSTALL_UPGRADE: '1'
+          HOMEBREW_NO_INSTALLED_DEPENDENTS_CHECK: '1'
         run: brew install ngspice
       - name: Build release CLI
         working-directory: core
