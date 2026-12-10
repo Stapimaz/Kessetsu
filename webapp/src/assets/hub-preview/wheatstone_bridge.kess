@@ -1,0 +1,27 @@
+// Resistive Wheatstone bridge with a cross-bridge resistor.
+net GND
+net TOP
+net A
+net B
+source V1 10V
+resistor R1 10k
+resistor R2 20k
+resistor R3 10k
+resistor R4 10k
+resistor Rx 5k
+
+connect V1.plus, R1.p1 to R3.p1
+connect R1.p2, R2.p1 to Rx.p1
+connect R3.p2, R4.p1 to Rx.p2
+connect R2.p2, R4.p2 to V1.minus
+connect V1.plus to TOP
+connect V1.minus to GND
+connect Rx.p1 to A
+connect Rx.p2 to B
+
+simulate op
+assert value(V(A)) > 5.9V
+assert value(V(A)) < 6.1V
+assert value(V(B)) > 5.4V
+assert value(V(B)) < 5.6V
+assert value(V(A,B)) > 0.45V
