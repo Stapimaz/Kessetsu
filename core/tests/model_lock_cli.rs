@@ -14,10 +14,13 @@ fn report(output: &std::process::Output) -> Value {
 }
 
 #[test]
-fn different_lock_requires_force_before_any_netlist_is_written() {
+fn foreign_lock_contents_require_force_before_any_netlist_is_written() {
     let workspace = TestWorkspace::new("lock-overwrite");
     workspace.write("circuit.kess", source());
-    let lock = workspace.write("kessetsu.lock", "existing evaluator-owned contents\n");
+    let lock = workspace.write(
+        "circuit.kessetsu.lock",
+        "existing evaluator-owned contents\n",
+    );
     for command in ["compile", "simulate", "test"] {
         let output = workspace.run_cli(&[command, "circuit.kess", "--format", "json"]);
         assert_eq!(output.status.code(), Some(2), "{command}");
@@ -46,12 +49,11 @@ fn different_lock_requires_force_before_any_netlist_is_written() {
 fn identical_lock_is_reused_without_rewriting_or_requiring_force() {
     let workspace = TestWorkspace::new("lock-reuse");
     workspace.write("first.kess", source());
-    workspace.write("second.kess", source());
     assert_eq!(
         workspace.run_cli(&["compile", "first.kess"]).status.code(),
         Some(0)
     );
-    let lock = workspace.path().join("kessetsu.lock");
+    let lock = workspace.path().join("first.kessetsu.lock");
     let original = fs::read(&lock).unwrap();
     let modified = fs::metadata(&lock).unwrap().modified().unwrap();
     // A read-only matching lock must work too: reuse is not an overwrite.
@@ -60,8 +62,8 @@ fn identical_lock_is_reused_without_rewriting_or_requiring_force() {
     permissions.set_readonly(true);
     fs::set_permissions(&lock, permissions).unwrap();
     for args in [
-        vec!["compile", "second.kess", "--format", "json"],
-        vec!["compile", "second.kess", "--force", "--format", "json"],
+        vec!["compile", "first.kess", "--format", "json"],
+        vec!["compile", "first.kess", "--force", "--format", "json"],
     ] {
         let output = workspace.run_cli(&args);
         assert_eq!(output.status.code(), Some(0), "{:?}", report(&output));
@@ -73,14 +75,42 @@ fn identical_lock_is_reused_without_rewriting_or_requiring_force() {
 }
 
 #[test]
+fn designs_sharing_a_folder_keep_separate_locks_and_reruns_refresh_them() {
+    let workspace = TestWorkspace::new("lock-per-design");
+    workspace.write("first.kess", source());
+    workspace.write("second.kess", &source().replace("1N4148", "1N4007"));
+    for file in ["first.kess", "second.kess", "first.kess"] {
+        let output = workspace.run_cli(&["test", file, "--format", "json"]);
+        assert_eq!(
+            output.status.code(),
+            Some(0),
+            "{file}: {:?}",
+            report(&output)
+        );
+    }
+    let first = fs::read_to_string(workspace.path().join("first.kessetsu.lock")).unwrap();
+    let second = fs::read_to_string(workspace.path().join("second.kessetsu.lock")).unwrap();
+    assert!(first.contains("1N4148") && !first.contains("1N4007"));
+    assert!(second.contains("1N4007"));
+    assert!(!workspace.path().join("kessetsu.lock").exists());
+
+    // Changing a design's model updates its own lock without --force.
+    workspace.write("first.kess", &source().replace("1N4148", "1N4007"));
+    let updated = workspace.run_cli(&["test", "first.kess", "--format", "json"]);
+    assert_eq!(updated.status.code(), Some(0), "{:?}", report(&updated));
+    let first = fs::read_to_string(workspace.path().join("first.kessetsu.lock")).unwrap();
+    assert!(first.contains("1N4007") && !first.contains("1N4148"));
+}
+
+#[test]
 fn lock_cannot_overwrite_source_even_with_force() {
     let workspace = TestWorkspace::new("lock-source");
-    workspace.write("kessetsu.lock", source());
+    workspace.write("new.kessetsu.lock", source());
     workspace.write("kessetsu.spice", "previous netlist\n");
     for force in [false, true] {
         let mut args = vec![
             "compile",
-            "kessetsu.lock",
+            "new.kessetsu.lock",
             "--output",
             "new.spice",
             "--format",
@@ -93,7 +123,7 @@ fn lock_cannot_overwrite_source_even_with_force() {
         assert_eq!(output.status.code(), Some(2));
         assert_eq!(report(&output)["diagnostics"][0]["code"], "KES-I002");
         assert_eq!(
-            fs::read_to_string(workspace.path().join("kessetsu.lock")).unwrap(),
+            fs::read_to_string(workspace.path().join("new.kessetsu.lock")).unwrap(),
             source()
         );
         assert!(!workspace.path().join("new.spice").exists());
@@ -105,32 +135,35 @@ fn lock_cannot_overwrite_source_even_with_force() {
 }
 
 #[test]
-fn lock_and_netlist_destinations_cannot_be_the_same() {
+fn netlist_output_cannot_replace_an_existing_lock_without_force() {
     let workspace = TestWorkspace::new("lock-netlist");
     workspace.write("circuit.kess", source());
-    for force in [false, true] {
-        let mut args = vec![
-            "compile",
-            "circuit.kess",
-            "--output",
-            "kessetsu.lock",
-            "--format",
-            "json",
-        ];
-        if force {
-            args.push("--force");
-        }
-        let output = workspace.run_cli(&args);
-        assert_eq!(output.status.code(), Some(2));
-        assert_eq!(report(&output)["diagnostics"][0]["code"], "KES-I002");
-        assert!(!workspace.path().join("kessetsu.lock").exists());
-    }
+    assert_eq!(
+        workspace
+            .run_cli(&["compile", "circuit.kess"])
+            .status
+            .code(),
+        Some(0)
+    );
+    let lock = workspace.path().join("circuit.kessetsu.lock");
+    let original = fs::read_to_string(&lock).unwrap();
+    let output = workspace.run_cli(&[
+        "compile",
+        "circuit.kess",
+        "--output",
+        "circuit.kessetsu.lock",
+        "--format",
+        "json",
+    ]);
+    assert_eq!(output.status.code(), Some(2));
+    assert_eq!(report(&output)["diagnostics"][0]["code"], "KES-I003");
+    assert_eq!(fs::read_to_string(&lock).unwrap(), original);
 }
 
 #[test]
 fn stdin_stays_in_memory_but_explicit_output_obeys_lock_protection() {
     let workspace = TestWorkspace::new("lock-stdin");
-    workspace.write("kessetsu.lock", "keep\n");
+    workspace.write("output.kessetsu.lock", "keep\n");
     let in_memory = workspace.run_cli_with_stdin(&["compile", "-", "--format", "json"], source());
     assert_eq!(in_memory.status.code(), Some(0));
     assert_eq!(report(&in_memory)["artifacts"], serde_json::json!([]));
@@ -148,7 +181,7 @@ fn stdin_stays_in_memory_but_explicit_output_obeys_lock_protection() {
     assert_eq!(explicit.status.code(), Some(2));
     assert!(!workspace.path().join("output.spice").exists());
     assert_eq!(
-        fs::read_to_string(workspace.path().join("kessetsu.lock")).unwrap(),
+        fs::read_to_string(workspace.path().join("output.kessetsu.lock")).unwrap(),
         "keep\n"
     );
 }

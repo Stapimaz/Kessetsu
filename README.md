@@ -41,7 +41,7 @@ Before simulating, Kessetsu's electrical rules check rejects circuits Ngspice wo
 - Typed OP/transient/AC/DC simulation results, differential `V(A,B)` probes, `freq`/`period`/`duty_cycle`/`thd`/`pk2pk` measurements, and PASS/FAIL/ERROR/SKIPPED assertion evaluation
 - Compact `kessetsu.cli.v1` JSON, stdin-based agent loops, and opt-in debug fields through `--include`
 - Versioned `kess capabilities --format json` discovery for commands, contracts, measurements, exports and bounded workloads
-- Typed user/package model and subcircuit resolution, provenance manifests, and `kessetsu.lock`
+- Typed user/package model and subcircuit resolution, provenance manifests, and per-design model locks (`<name>.kessetsu.lock`)
 - A canonical, connectivity-verified automatic schematic engine (`kessetsu.schematic.v3`)
 - SVG, PNG, PDF, Schematic JSON, SPICE, KiCad, LTspice, BOM CSV, and handoff-manifest exports
 - A React Web Hub with WASM Core, zero-click auto-simulate on load, interactive schematic `ΔV`/`I`/`P` probing and `-10%`/`+10%` quick-tweak, and clickable share URLs

@@ -266,7 +266,7 @@ model_include kessetsu_analog 1.0.0
 opamp U1 KESSETSU_PACKAGE_OPAMP
 ```
 
-A file-based compile or simulation writes `kessetsu.lock` beside the generated SPICE artifact. Commit that lock with the circuit when reproducibility matters.
+A file-based compile or simulation writes a model lock beside the generated SPICE artifact (`amp.kessetsu.lock` next to `amp.spice`). Commit that lock with the circuit when reproducibility matters.
 
 ### 3. User-owned manufacturer op-amp model
 

@@ -9,6 +9,10 @@
 # Local simulator/debug output
 /core/out.txt
 /examples/*.spice
+/examples/*.kessetsu.lock
+/examples/assignment-amplifier/*.spice
+/examples/assignment-amplifier/agent-designs/*.spice
+/examples/assignment-amplifier/agent-designs/*.kessetsu.lock
 *.log
 
 # Web dependencies and build output
