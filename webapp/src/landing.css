@@ -138,23 +138,6 @@
 .console-result { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 13px 20px; border-top: 1px solid #223044; background: #101d1d; }
 .console-result span { display: flex; align-items: center; gap: 7px; color: #86efac; font-size: 12px; font-weight: 700; }
 .console-result small { color: #718198; font: 10px ui-monospace, monospace; }
-.console-result.is-fail { background: #1c1219; }
-.console-result.is-fail span { color: #fda4af; }
-.console-tabs { display: flex; flex-wrap: wrap; gap: 6px; padding: 10px 14px; border-bottom: 1px solid #223044; background: #101722; }
-.console-tabs button { padding: 5px 10px; border: 1px solid #263549; border-radius: 6px; color: #94a5bc; background: #131c29; font: 11px ui-monospace, monospace; cursor: pointer; }
-.console-tabs button:hover { border-color: #3c4a5f; color: #cfdae8; }
-.console-tabs button.is-active { border-color: #28756c; color: #55e1cc; background: rgba(18, 39, 36, .75); }
-.console-tabs button:focus-visible { outline: 2px solid #55e1cc; outline-offset: 1px; }
-.console-panels { display: grid; }
-.console-panel { display: flex; flex-direction: column; grid-area: 1 / 1; }
-.console-panel:not(.is-active) { visibility: hidden; }
-.console-panel pre { flex: 1; }
-.console-line { display: block; }
-.console-panel.is-active .console-line { animation: console-line-in .28s ease-out both; }
-@keyframes console-line-in { from { opacity: 0; transform: translateY(3px); } to { opacity: 1; transform: none; } }
-@media (prefers-reduced-motion: reduce) { .console-panel.is-active .console-line { animation: none; } }
-.console-link { display: flex; align-items: center; gap: 6px; padding: 11px 20px; border-top: 1px solid #1f2c3f; color: #55e1cc; font-size: 12px; font-weight: 700; text-decoration: none; }
-.console-link:hover { text-decoration: underline; }
 
 .landing-section { padding-block: 104px; border-top: 1px solid rgba(139, 154, 177, .17); }
 .section-heading { max-width: 760px; margin-bottom: 44px; }
@@ -198,6 +181,8 @@
 .check-list { display: grid; gap: 12px; margin: 26px 0; padding: 0; list-style: none; color: #b2bfd0; font-size: 13px; }
 .check-list li { display: flex; align-items: center; gap: 9px; }
 .check-list svg { flex: 0 0 auto; color: #55e1cc; }
+.check-list a { color: #55e1cc; text-decoration: none; }
+.check-list a:hover { text-decoration: underline; }
 .scope-note { max-width: 620px; margin: 26px 0 0; padding: 14px 16px; border-left: 2px solid #28756c; color: #8798ae; background: #101721; font-size: 12px; line-height: 1.6; }
 .scope-note strong { color: #b9c7d9; }
 .scope-note a { color: #55e1cc; text-decoration: none; }

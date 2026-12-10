@@ -38,15 +38,7 @@ test('opens the landing page, enters Web Hub, initializes WASM and compiles the 
   expect(nodeAlignmentError).toBeLessThanOrEqual(0.5);
   expect(await page.locator('.landing-hero .eyebrow').evaluate((element) => (element as HTMLElement).innerText))
     .toBe('SPICE SIMULATION · AUTO-SCHEMATIC · AI AGENT VERIFICATION');
-  expect(await page.locator('.hero-console .console-panel.is-active pre').evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
-  const heroExamples = page.getByRole('tablist', { name: 'Examples' });
-  await expect(page.getByRole('tabpanel')).toContainText('11 / 11 bench checks passed');
-  await heroExamples.getByRole('tab', { name: 'The agent cheats' }).click();
-  await expect(heroExamples.getByRole('tab', { name: 'The agent cheats' })).toHaveAttribute('aria-selected', 'true');
-  await expect(page.getByRole('tabpanel')).toContainText('KES-B002');
-  await heroExamples.getByRole('tab', { name: 'The agent cheats' }).press('ArrowRight');
-  await expect(page.getByRole('tabpanel')).toContainText('KES-E010');
-  expect(await page.locator('.hero-console .console-panel.is-active pre').evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+  expect(await page.locator('.hero-console pre').evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
   await expect(page.getByText('First-release scope:')).toHaveCount(0);
   await expect(page.locator('.preview-generated-schematic [data-component="VIN"].reference')).toBeVisible();
   await expect(page.getByRole('contentinfo')).toContainText(`Kessetsu ${productVersion}`);
@@ -98,7 +90,7 @@ test('keeps the landing page readable and actionable on mobile', async ({ page }
   await expect(page.locator('.landing-header').getByRole('link', { name: /Open Web Hub/ })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Give your agent requirements, not blind trust.' })).toBeVisible();
   await expect(page.getByRole('heading', { name: 'The complete workflow, in your browser.' })).toBeVisible();
-  expect(await page.locator('.hero-console .console-panel.is-active pre').evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
+  expect(await page.locator('.hero-console pre').evaluate((el) => el.scrollWidth <= el.clientWidth)).toBe(true);
   if (process.env.KESSETSU_E2E_SCREENSHOTS) {
     await page.screenshot({ path: 'test-results/landing-mobile.png', fullPage: true });
   }
