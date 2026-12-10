@@ -484,7 +484,7 @@ fn cli_materializes_kessetsu_lock_and_reports_it_as_an_artifact() {
     assert!(output.stderr.is_empty());
     let value: serde_json::Value =
         serde_json::from_slice(&output.stdout).expect("CLI output should be JSON");
-    assert!(workspace.path().join("kessetsu.lock").is_file());
+    assert!(workspace.path().join("circuit.kessetsu.lock").is_file());
     assert!(
         value["artifacts"]
             .as_array()
