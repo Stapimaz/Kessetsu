@@ -270,7 +270,7 @@ fn unknown_cli_schema_fails_closed_before_creating_output() {
 }
 
 #[test]
-fn output_policy_requires_force_and_never_overwrites_the_source() {
+fn output_policy_refreshes_generated_netlists_and_protects_other_files() {
     let workspace = TestWorkspace::new("overwrite-policy");
     let source = workspace.write("circuit.kess", &read_fixture("valid/minimal.kess"));
     let source_arg = path_argument(&source);
@@ -278,12 +278,24 @@ fn output_policy_requires_force_and_never_overwrites_the_source() {
     let first = workspace.run_cli(&["compile", &source_arg]);
     assert_eq!(first.status.code(), Some(0));
 
+    // Re-running on an unchanged or edited source refreshes Kessetsu's own netlist.
+    let rerun = workspace.run_cli(&["compile", &source_arg, "--format", "json"]);
+    assert_eq!(rerun.status.code(), Some(0));
+
+    // A file Kessetsu did not generate is never replaced without --force.
+    let netlist = workspace.path().join("circuit.spice");
+    fs::write(&netlist, "* hand-written netlist\nR1 a 0 1k\n.end\n").unwrap();
     let refused = workspace.run_cli(&["compile", &source_arg, "--format", "json"]);
     assert_eq!(refused.status.code(), Some(2));
     let refused_json: Value =
         serde_json::from_slice(&refused.stdout).expect("refusal should be structured JSON");
     assert_eq!(refused_json["diagnostics"][0]["code"], "KES-I003");
     assert_eq!(refused_json["spice_netlist"], Value::Null);
+    assert!(
+        fs::read_to_string(&netlist)
+            .unwrap()
+            .starts_with("* hand-written netlist")
+    );
 
     let forced = workspace.run_cli(&["compile", &source_arg, "--force"]);
     assert_eq!(forced.status.code(), Some(0));
