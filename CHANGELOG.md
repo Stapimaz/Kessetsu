@@ -60,6 +60,14 @@ Two fresh-context agents (Claude Opus 5.5 and Gemini 4 Neon through MCP) each de
 - Ngspice can return values for these topologies through its pseudo-transient fallback, but they are ramp artifacts (1 mA into an isolated 1 µF reads 10 mV; 5 V across 1 mH reads 50 mA). Findings are errors when an analysis reports DC values or AC linearizes nonlinear devices around the undefined bias, and warnings for linear AC-only or `uic` transient circuits. `initial V(net)` provides a DC reference for its net.
 - **Changed codes:** initial-condition diagnostics now use dedicated codes instead of reused ones: duplicate `KES-E013` (was `KES-E001`), unknown net `KES-E014` (was `KES-E002`), ground or non-finite value `KES-E015` (was `KES-C001`).
 
+### Dependency maintenance
+
+- Update the editor's DOMPurify override to 3.5.1, addressing
+  [GHSA-qm7q-q8h9-jg8q](https://github.com/advisories/GHSA-qm7q-q8h9-jg8q) and
+  [GHSA-hrxw-jjj6-2g2j](https://github.com/advisories/GHSA-hrxw-jjj6-2g2j).
+- Update the core's `serde_json` dependency to 1.0.157, addressing RUSTSEC-2026-0649,
+  RUSTSEC-2026-0650 and RUSTSEC-2026-0659.
+
 ## [1.6.0] - 2026-11-15
 
 Release 1.6.0 adds interactive schematic `ΔV`/`I`/`P` probing and `-10%`/`+10%` quick-tweak with auto-rerun, zero-click auto-simulate on load, a redesigned `/install/` MCP vs CLI onboarding experience, clickable `kess share` / `kessetsu_share_link` URLs, `non-inverting-opamp` and `zener-regulator` calculators, differential `V(A, B)` probes, `freq`/`period`/`duty_cycle`/`thd`/`initial`/flexible `pwl` support, 13 built-in semiconductor and op-amp models, diode pin aliases, and unified multi-step `WorkflowDialog` wizards.
