@@ -158,27 +158,21 @@
 @keyframes hero-type { from { width: 0; } to { width: calc(var(--chars) * 1ch); } }
 @keyframes hero-pass { from { opacity: 0; text-shadow: 0 0 10px rgba(74, 222, 128, .9); } 40% { opacity: 1; } to { opacity: 1; text-shadow: none; } }
 
-/* Web Hub preview: armed (hidden) on mount when below the fold, played when it scrolls into view. */
-.hub-preview.is-armed .preview-generated-schematic .component,
-.hub-preview.is-armed .preview-generated-schematic .ground,
-.hub-preview.is-armed .preview-generated-schematic .net-label,
-.hub-preview.is-armed .preview-generated-schematic .junction,
+/* Web Hub preview: hidden while below the fold, then code lines, the schematic and the results fade in. */
+.hub-preview.is-armed .preview-doc-pill,
+.hub-preview.is-armed .code-line,
+.hub-preview.is-armed .preview-generated-schematic,
 .hub-preview.is-armed .preview-results .preview-panel-badge,
 .hub-preview.is-armed .preview-metrics-bar > span,
 .hub-preview.is-armed .preview-metric-pills code { opacity: 0; }
-.hub-preview.is-armed .preview-generated-schematic .wire { stroke-dasharray: 600; stroke-dashoffset: 600; }
-.hub-preview.is-playing .preview-generated-schematic .component,
-.hub-preview.is-playing .preview-generated-schematic .ground,
-.hub-preview.is-playing .preview-generated-schematic .net-label { animation: hero-in .45s ease-out .1s both; }
-.hub-preview.is-playing .preview-generated-schematic .wire { stroke-dasharray: 600; animation: hub-draw .8s ease-in-out .5s both; }
-.hub-preview.is-playing .preview-generated-schematic .junction { animation: hero-in .2s ease-out 1.25s both; }
+.hub-preview.is-playing .code-line { animation: hero-in .3s ease-out both; animation-delay: calc(min(var(--line), 26) * 40ms); }
+.hub-preview.is-playing .preview-generated-schematic { animation: hero-in .7s ease-out .3s both; }
+.hub-preview.is-playing .preview-metric-pills code { animation: hero-in .35s ease-out both; }
+.hub-preview.is-playing .preview-metric-pills code:nth-child(1) { animation-delay: 1.3s; }
+.hub-preview.is-playing .preview-metric-pills code:nth-child(2) { animation-delay: 1.55s; }
+.hub-preview.is-playing .preview-metric-pills code:nth-child(3) { animation-delay: 1.8s; }
 .hub-preview.is-playing .preview-results .preview-panel-badge,
-.hub-preview.is-playing .preview-metrics-bar > span { animation: hero-pass .5s ease-out 2.4s both; }
-.hub-preview.is-playing .preview-metric-pills code { animation: hero-in .3s ease-out both; }
-.hub-preview.is-playing .preview-metric-pills code:nth-child(1) { animation-delay: 1.5s; }
-.hub-preview.is-playing .preview-metric-pills code:nth-child(2) { animation-delay: 1.8s; }
-.hub-preview.is-playing .preview-metric-pills code:nth-child(3) { animation-delay: 2.1s; }
-@keyframes hub-draw { from { stroke-dashoffset: 600; } to { stroke-dashoffset: 0; } }
+.hub-preview.is-playing .preview-metrics-bar > span { animation: hero-in .4s ease-out 2.1s both; }
 
 @media (prefers-reduced-motion: reduce) {
   .check-row, .typed, .check-state .pass, .check-value, .console-run .console-artifacts span, .console-run .console-result { animation: none; }
@@ -242,13 +236,13 @@
 .preview-dots button.is-active { background: #55e1cc; }
 .preview-dots button:focus-visible { outline: 2px solid #55e1cc; outline-offset: 2px; }
 .preview-source { display: flex; flex-direction: column; }
-.hub-preview .preview-source pre,
-.hub-preview .preview-generated-schematic,
-.hub-preview .preview-results { transition: opacity .45s ease; }
-.hub-preview.is-leaving .preview-source pre,
-.hub-preview.is-leaving .preview-generated-schematic,
-.hub-preview.is-leaving .preview-results { opacity: 0; }
-.hub-preview.is-playing .preview-source pre { animation: hero-in .45s ease-out backwards; }
+.hub-preview.is-playing .preview-doc-pill { animation: hero-in .4s ease-out both; }
+.hub-preview.is-playing.is-leaving .preview-doc-pill,
+.hub-preview.is-playing.is-leaving .preview-source pre,
+.hub-preview.is-playing.is-leaving .preview-generated-schematic,
+.hub-preview.is-playing.is-leaving .preview-results .preview-panel-badge,
+.hub-preview.is-playing.is-leaving .preview-metrics-bar { animation: hero-out .4s ease both; }
+.code-line { display: block; }
 .preview-header { height: 40px; display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 0 13px; border-bottom: 1px solid #2a394d; background: #151e2b; }
 .preview-header-left { display: flex; align-items: center; gap: 8px; }
 .preview-header-left > .brand-wordmark { --brand-wordmark-size: 12px; }
@@ -279,6 +273,8 @@
 .preview-generated-schematic .wire { stroke: #74a9d8; }
 .preview-generated-schematic .junction { fill: #74a9d8; }
 .preview-generated-schematic .component [stroke], .preview-generated-schematic .ground [stroke] { stroke: #d4deea; }
+.preview-generated-schematic [fill="#ffffff"] { fill: #161d27; }
+.preview-generated-schematic [fill="#172033"] { fill: #d4deea; }
 .preview-generated-schematic .reference { fill: #eef4fc; }
 .preview-generated-schematic .value, .preview-generated-schematic .net-label { fill: #b8c7d9; }
 .preview-wires path { fill: none; stroke: #74a9d8; stroke-width: 2; }
