@@ -145,6 +145,12 @@ fn native_runner_times_out_and_can_retain_failure_artifacts() {
         .expect("timeout should be a structured result");
     assert_eq!(result.status, SimulationStatus::TimedOut);
     assert!(!result.process.success);
+    assert_eq!(result.errors.len(), 1, "{:?}", result.errors);
+    assert!(
+        result.errors[0].contains("did not finish within 50 ms"),
+        "{:?}",
+        result.errors
+    );
     let artifact = result
         .artifacts
         .first()
