@@ -7,11 +7,16 @@ async function replaceSource(page: Page, source: string) {
   await expect(page.locator('.monaco-editor')).toBeVisible();
   // Under a loaded test machine the first click can land before Monaco takes
   // focus, so select-all would miss the editor; retry the clearing gesture.
+  // Wait for the editor text itself: an empty source is also valid, so the
+  // compile-success badge only disappears briefly and is not a reliable signal.
   await expect(async () => {
     await page.locator('.monaco-editor').click();
     await page.keyboard.press('ControlOrMeta+A');
     await page.keyboard.press('Backspace');
-    await expect(page.getByTestId('compile-success')).not.toBeVisible({ timeout: 2_000 });
+    await expect(page.locator('.monaco-editor .view-lines')).toHaveText(/^\s*$/, {
+      timeout: 2_000,
+      useInnerText: true,
+    });
   }).toPass({ timeout: 15_000 });
   await page.keyboard.insertText(source);
 }
