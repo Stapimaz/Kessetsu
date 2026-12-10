@@ -600,3 +600,92 @@ fn svg_visual_golden_hashes_are_cross_platform_stable() {
         assert_eq!(actual, expected, "{name}");
     }
 }
+
+fn component<'a>(
+    schematic: &'a kessetsu_core::schematic::Schematic,
+    id: &str,
+) -> &'a kessetsu_core::schematic::SchematicComponent {
+    schematic
+        .components
+        .iter()
+        .find(|component| component.id == id)
+        .unwrap_or_else(|| panic!("component {id} is missing"))
+}
+
+#[test]
+fn repeated_amplifier_stages_share_a_row_with_feedback_below() {
+    let schematic = schematic(include_str!("../../examples/reusable_amplifiers.kess"));
+    let first = component(&schematic, "FIRST_U1");
+    let second = component(&schematic, "SECOND_U1");
+    assert_eq!(first.origin.y, second.origin.y);
+    for (amplifier, feedback) in [(first, "FIRST_RF"), (second, "SECOND_RF")] {
+        let feedback = component(&schematic, feedback);
+        assert!(feedback.bounds.min.y > amplifier.bounds.max.y);
+        assert!(feedback.bounds.max.x >= amplifier.bounds.min.x);
+        assert!(feedback.bounds.min.x <= amplifier.bounds.max.x);
+    }
+    assert_eq!(schematic.quality.crossings, 0);
+    assert!(schematic.quality.avoidable_wire_detour <= 8);
+    assert!(schematic.quality.passed, "{:?}", schematic.quality.issues);
+}
+
+#[test]
+fn controlled_switch_runs_left_to_right_with_sources_level_with_their_pins() {
+    let schematic = schematic(include_str!("../../examples/switched_sample_hold.kess"));
+    let switch = component(&schematic, "S1");
+    let pin = |name: &str| {
+        switch
+            .pins
+            .iter()
+            .find(|pin| pin.name == name)
+            .map(|pin| pin.point)
+            .unwrap()
+    };
+    assert_eq!(pin("p1").y, pin("p2").y);
+    assert!(pin("p1").x < pin("p2").x);
+    assert!(pin("ctrl_p").y > pin("p1").y);
+    assert!(component(&schematic, "VIN").origin.y < component(&schematic, "VCLK").origin.y);
+    assert_eq!(schematic.quality.crossings, 0);
+    assert!(schematic.quality.avoidable_wire_detour <= 8);
+    assert!(schematic.quality.passed, "{:?}", schematic.quality.issues);
+}
+
+#[test]
+fn unnamed_supply_rail_feeds_bias_and_collector_resistors_from_above() {
+    let schematic = schematic(include_str!("../../examples/common_emitter.kess"));
+    let transistor = component(&schematic, "Q1");
+    for id in ["R1", "Rc"] {
+        let resistor = component(&schematic, id);
+        assert!(
+            resistor.bounds.max.y < transistor.bounds.min.y,
+            "{id} should sit above Q1"
+        );
+        assert!(
+            resistor.bounds.max.y - resistor.bounds.min.y
+                > resistor.bounds.max.x - resistor.bounds.min.x,
+            "{id} should stand upright"
+        );
+    }
+    for id in ["R2", "Re"] {
+        assert!(component(&schematic, id).bounds.min.y > transistor.bounds.max.y);
+    }
+    assert!(component(&schematic, "Vcc").bounds.max.y < transistor.bounds.min.y);
+    assert_eq!(schematic.quality.crossings, 0);
+    assert!(schematic.quality.passed, "{:?}", schematic.quality.issues);
+}
+
+#[test]
+fn user_named_fanout_net_is_not_treated_as_an_unnamed_supply_rail() {
+    let schematic = schematic(include_str!("fixtures/schematic/high_fanout.kess"));
+    let columns: BTreeSet<_> = schematic
+        .components
+        .iter()
+        .filter(|component| component.id.starts_with('R'))
+        .map(|component| component.origin.x)
+        .collect();
+    assert!(
+        columns.len() > 1,
+        "named bus loads should stay in compact columns"
+    );
+    assert!(schematic.quality.passed, "{:?}", schematic.quality.issues);
+}
