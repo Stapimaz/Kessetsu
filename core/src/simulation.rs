@@ -38,7 +38,9 @@ impl SimulationRequest {
             schema_version: SIMULATION_SCHEMA_VERSION.to_string(),
             netlist: netlist.into(),
             analyses,
-            timeout_ms: 30_000,
+            // A multi-stage transient bench can take tens of seconds on a
+            // student laptop; this matches the per-case study limit.
+            timeout_ms: 120_000,
             artifact_policy: ArtifactPolicy::CleanupAlways,
         }
     }
@@ -421,6 +423,20 @@ mod native {
         version: String,
     ) -> Result<SimulationResult, SimulationRunError> {
         let mut diagnostics = classify_simulator_log(&captured.stdout, &captured.stderr);
+        if captured.timed_out {
+            // Name the cause; missing datasets after a stop are only a consequence.
+            diagnostics.push(SimulatorDiagnostic {
+                code: "KES-S002".to_string(),
+                severity: SimulatorDiagnosticSeverity::Error,
+                kind: SimulatorDiagnosticKind::Fatal,
+                message: format!(
+                    "Ngspice did not finish within {} and was stopped. Long transient \
+                     analyses need more time: shorten the stop time, use a larger step, or \
+                     check for very small time constants.",
+                    timeout_label(request.timeout_ms)
+                ),
+            });
+        }
         let measurements = match parse_measurements(&captured.stdout) {
             Ok(measurements) => measurements,
             Err(parse_errors) => {
@@ -450,7 +466,9 @@ mod native {
                         "Could not read analysis dataset '{filename}': {error}"
                     ))),
                 }
-            } else if request.netlist.contains(&format!("wrdata {filename} ")) {
+            } else if !captured.timed_out
+                && request.netlist.contains(&format!("wrdata {filename} "))
+            {
                 diagnostics.push(result_parse_diagnostic(format!(
                     "Ngspice did not produce expected analysis dataset '{filename}'."
                 )));
@@ -602,6 +620,14 @@ mod native {
         cancelled: bool,
         stdout: String,
         stderr: String,
+    }
+
+    fn timeout_label(timeout_ms: u64) -> String {
+        if timeout_ms >= 1_000 && timeout_ms.is_multiple_of(1_000) {
+            format!("{} s", timeout_ms / 1_000)
+        } else {
+            format!("{timeout_ms} ms")
+        }
     }
 
     fn execute_process(
