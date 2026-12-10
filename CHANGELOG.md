@@ -4,9 +4,9 @@ All notable changes are documented here. Kessetsu follows [Semantic Versioning](
 
 ## [Unreleased]
 
-## [1.7.0]
+## [1.7.0] - 2026-12-10
 
-Release 1.7.0 makes a PASS harder to fake and easier to trust. Human-owned test benches (`kess test design --bench bench.kess`) own the supplies, stimulus, load and limits while the design only supplies a module held to a DUT policy; structural ERC names nets without a DC path and voltage-source loops that Ngspice would otherwise "solve" with pseudo-transient artifacts; new `impedance` and `supply_power` metrics, datasheet-anchored `BC337`/`BD139`/`BD140`/`TIP31C`/`TIP32C` models and a Markdown `--report` cover a typical amplifier assignment end to end, demonstrated by a four-stage amplifier example that fresh AI agents designed through MCP in about five minutes. The website leads with checked results and separate paths for students and engineers.
+Release 1.7.0 makes a PASS harder to fake and easier to trust. Human-owned test benches (`kess test design --bench bench.kess`) own the supplies, stimulus, load and limits while the design only supplies a module held to a DUT policy; structural ERC names nets without a DC path and voltage-source loops that Ngspice would otherwise "solve" with pseudo-transient artifacts; new `impedance` and `supply_power` metrics, datasheet-anchored `BC337`/`BD139`/`BD140`/`TIP31C`/`TIP32C` models and a Markdown `--report` cover a typical amplifier assignment end to end, demonstrated by a four-stage amplifier example that fresh AI agents designed through MCP in about five minutes. The landing page shows these results as real output.
 
 ### Human-owned test benches
 
@@ -22,7 +22,7 @@ Release 1.7.0 makes a PASS harder to fake and easier to trust. Human-owned test 
 
 ### Website
 
-- **New landing page:** leads with the job ("Know whether your circuit meets the spec"), shows the real bench result of the four-stage amplifier example and the op-amp shortcut it rejects, and offers separate paths for students (give your AI the assignment) and engineers (testbenches for analog circuits), a plain description of what is and is not checked, the browser workspace and the hand-off formats.
+- **Landing page:** the hero example is now three tabs of real output: the AI-designed amplifier passing its bench, an ideal gain block that passes the same limits without a bench but is rejected with one (`KES-B002`), and Ngspice reporting 10 mV for a capacitor with no DC path where Kessetsu stops with `KES-E010`. The agent workflow now describes benches instead of `.kessreq`-only protection, the built-in model count is current, and `llms.txt` describes benches and the model catalog for agents.
 - Requirement results say "passed" instead of "verified"; schematic connectivity, which is a real geometric proof, keeps "verified".
 - **Optional anonymous counting:** a deployment can set `GOATCOUNTER_ENDPOINT` to count page views and four milestones (editor opened, simulation succeeded, export downloaded, agent task copied) without cookies. Only a path or fixed event name is sent, never circuit content; Do Not Track and Global Privacy Control are honored; the CSP admits only that origin and the footer says whether counting is on. Disabled by default.
 
