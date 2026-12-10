@@ -68,9 +68,9 @@ Agents with terminal access can also call `kess` directly (`kess check`, `kess s
    sources, ambiguous ground) before simulating; these are the root cause of most cryptic
    simulator failures.
 4. **Test against the requirements.** Call `kessetsu_test` with the design and the
-   unchanged requirements text (if using the CLI on a file path after `kess simulate`,
-   pass `--force` so `kess test` can overwrite the companion `<design>.spice` artifact,
-   or pipe via `-`). Iterate on the design only. Each assertion returns
+   unchanged requirements text (on the CLI, `kess test design.kess` refreshes the
+   `design.spice` it generated earlier; `--force` is only needed to replace a file Kessetsu
+   did not write). Iterate on the design only. Each assertion returns
    PASS/FAIL/ERROR/SKIPPED with its measured value. For parameter variations, corner
    analysis, or Monte Carlo distributions, call `kessetsu_study_plan` and `kessetsu_study_run`.
 5. **Show the human.** Call `kessetsu_render_schematic` and save `schematic.svg` next to the

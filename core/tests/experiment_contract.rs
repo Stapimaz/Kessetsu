@@ -533,5 +533,13 @@ fn cli_creation_checkpoint_resume_and_exports_are_safe_and_compact() {
     ]);
     assert_eq!(unsafe_write.status.code(), Some(2));
     assert!(!file.with_extension("spice").exists());
-    assert!(!workspace.path().join("kessetsu.lock").exists());
+    assert!(
+        fs::read_dir(workspace.path())
+            .unwrap()
+            .filter_map(Result::ok)
+            .all(|entry| !entry
+                .file_name()
+                .to_string_lossy()
+                .ends_with("kessetsu.lock"))
+    );
 }

@@ -201,10 +201,10 @@ kess compile examples/rc_low_pass.kess
 kess compile examples/rc_low_pass.kess --output build/rc-low-pass.spice
 ```
 
-The default destination is the source path with a `.spice` extension. Existing files are never overwritten silently; intentional replacement requires `--force`:
+The default destination is the source path with a `.spice` extension. A netlist that Kessetsu generated earlier (its first line is `* Kessetsu Generated SPICE Netlist`) is refreshed on the next run, so editing a design and running it again needs no extra flag. Any other existing file is never overwritten silently; replacing it requires `--force`:
 
 ```bash
-kess compile examples/rc_low_pass.kess --force
+kess compile examples/rc_low_pass.kess --output hand-written.spice --force
 ```
 
 The `--output` path is resolved relative to the working directory. If the destination is the source file itself, the operation is rejected even with `--force`. The CLI does not create missing parent directories automatically.
@@ -465,12 +465,14 @@ Diagnostic fields are shared across every stage:
 }
 ```
 
-A successful `compile` reports the written SPICE file as a `spice_netlist` entry in `artifacts`. If a model or subcircuit is used, the deterministic `kessetsu.lock` beside it is also reported as a `model_lock` artifact. Netlist text appears only with `--include spice`; model provenance and lock content appear only with `--include models`. On I/O or runtime failure, `status` is never `success`.
+A successful `compile` reports the written SPICE file as a `spice_netlist` entry in `artifacts`. If a model or subcircuit is used, the deterministic model lock beside it (`amp.kessetsu.lock` for `amp.spice`) is also reported as a `model_lock` artifact. Netlist text appears only with `--include spice`; model provenance and lock content appear only with `--include models`. On I/O or runtime failure, `status` is never `success`.
 
-Kessetsu 1.2.0 checks both SPICE and model-lock destinations before writing
-either. An identical existing lock is reused without rewriting; replacing different lock
-contents requires `--force`. Even with `--force`, the lock destination cannot be the source
-or the SPICE destination. Published 1.1.0 does not yet include this lockfile protection.
+Kessetsu checks both SPICE and model-lock destinations before writing either. Each SPICE
+artifact has its own lock, so several designs can share a folder. An identical existing lock
+is reused without rewriting, and a design's own Kessetsu lock is updated when its models
+change. A lock path holding anything other than a Kessetsu lock requires `--force`. Even with
+`--force`, the lock destination cannot be the source. Before 1.7.1 every file used one shared
+`kessetsu.lock` per folder; an old one is left untouched.
 
 ## Model and Subcircuit Use
 
