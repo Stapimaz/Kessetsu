@@ -4,6 +4,28 @@ All notable changes are documented here. Kessetsu follows [Semantic Versioning](
 
 ## [Unreleased]
 
+## [1.7.1] - 2026-12-11
+
+Maintenance update after testing the 1.7.0 release from a fresh install. Language syntax and machine-contract schema versions are unchanged from 1.7.0.
+
+### Fixed
+
+- **Re-running a command:** a second `kess compile`, `simulate` or `test` on the same file no longer stops with `KES-I003`. A netlist Kessetsu generated earlier (first line `* Kessetsu Generated SPICE Netlist`) is refreshed; any other existing file still requires `--force`. Explicit artifacts from `render`, `export` and `--report` keep requiring `--force`.
+- **Per-design model locks:** the lock is named after its SPICE artifact (`amp.spice` → `amp.kessetsu.lock`), so several designs can share a folder, for example both agent designs in `examples/assignment-amplifier/agent-designs`. A design's own lock is updated when its models change; a file at that path that is not a Kessetsu lock still requires `--force`. Older shared `kessetsu.lock` files are left untouched.
+- **Simulation time limit:** a native run that exceeds the limit now reports `KES-S002` naming the limit, instead of only a missing analysis dataset. The default limit is 120 s (was 30 s), the same as the per-case study limit; the four-stage amplifier bench needed about 20 s for one agent design.
+
+### Schematic layout
+
+- Repeated amplifier stages share a row, each with its feedback network directly below the op-amp (no wrap-around wire in `reusable_amplifiers`).
+- Controlled switches are drawn with the switched path left to right and the control pins below, and stacked input sources sit level with the pins they drive (`switched_sample_hold`).
+- An unnamed rail fed by a grounded DC source and two or more pins is drawn as a wired supply: rail resistors stand upright above the stage and the rail starts at the top left (`common_emitter`).
+- A wire crossing is preferred over a long detour around the drawing.
+
+### Release and dependency maintenance
+
+- The Intel macOS release job may build Ngspice from source within a longer time limit; Homebrew no longer ships Intel bottles.
+- Update the dev-only test runner vitest to 4.1.12, addressing [GHSA-qxg6-89mg-rqv8](https://github.com/advisories/GHSA-qxg6-89mg-rqv8) and [GHSA-xp26-3454-mjgp](https://github.com/advisories/GHSA-xp26-3454-mjgp).
+
 ## [1.7.0] - 2026-12-10
 
 Release 1.7.0 makes a PASS harder to fake and easier to trust. Human-owned test benches (`kess test design --bench bench.kess`) own the supplies, stimulus, load and limits while the design only supplies a module held to a DUT policy; structural ERC names nets without a DC path and voltage-source loops that Ngspice would otherwise "solve" with pseudo-transient artifacts; new `impedance` and `supply_power` metrics, datasheet-anchored `BC337`/`BD139`/`BD140`/`TIP31C`/`TIP32C` models and a Markdown `--report` cover a typical amplifier assignment end to end, demonstrated by a four-stage amplifier example that fresh AI agents designed through MCP in about five minutes. The website copy and `llms.txt` describe the new workflow.
