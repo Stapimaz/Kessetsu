@@ -57,8 +57,9 @@ fn transient(signals: BTreeMap<String, Vec<f64>>) -> Dataset {
 
 #[test]
 fn assertion_report_has_deterministic_codes_statuses_and_summary() {
-    let circuit =
-        circuit("assert peak(V(out)) < 4V\nassert rms(V(out)) > 3V\nassert max(V(missing)) < 1V\n");
+    let circuit = circuit(
+        "assert peak(V(out)) < 4V\nassert rms(V(out)) > 2.5V\nassert max(V(missing)) < 1V\n",
+    );
     let simulation = simulation(
         SimulationStatus::Succeeded,
         transient(BTreeMap::from([("out".to_string(), vec![-5.0, 1.0, 3.0])])),
@@ -76,6 +77,10 @@ fn assertion_report_has_deterministic_codes_statuses_and_summary() {
     );
     assert_eq!(report.assertions[0].status, AssertionStatus::Fail);
     assert_eq!(report.assertions[0].actual, Some(5.0));
+    assert_eq!(
+        report.assertions[0].message.as_deref(),
+        Some("measured 5.000000V failed < 4.000000V")
+    );
     assert_eq!(report.assertions[1].status, AssertionStatus::Pass);
     assert_eq!(report.assertions[2].status, AssertionStatus::Error);
     assert_eq!(report.assertions[2].actual, None);

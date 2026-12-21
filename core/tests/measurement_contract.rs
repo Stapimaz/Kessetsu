@@ -63,7 +63,7 @@ assert rms(V(out),1ms,2ms) > 2.80V\n\
 assert average(I(Q1)) == 100mA\n\
 assert peak(V(Q1.c,Q1.e)) == 0V\n";
     let circuit = circuit(assertions);
-    let sample_count = 192;
+    let sample_count = 193;
     let axis = (0..sample_count)
         .map(|index| index as f64 / 64_000.0)
         .collect::<Vec<_>>();
@@ -584,4 +584,18 @@ fn gain_at_uses_first_ac_dataset_and_never_transient_rms() {
             .unwrap_err()
             .contains("outside")
     );
+}
+
+#[test]
+fn unsupported_metric_hint_lists_all_supported_capabilities_metrics() {
+    let source = "net GND\nnet OUT\nsource V1 1V\nresistor R1 1k\nconnect V1.plus, R1.p1 to OUT\nconnect V1.minus, R1.p2 to GND\nassert bogus_metric(V(OUT)) > 0V\n";
+    let err = ast_to_ir(&parse_program(source).unwrap()).unwrap_err();
+    assert_eq!(err.code, "KES-C006");
+    for metric in kessetsu_core::measurement::SUPPORTED_METRICS {
+        assert!(
+            err.message.contains(metric),
+            "KES-C006 hint missing metric '{metric}': {}",
+            err.message
+        );
+    }
 }

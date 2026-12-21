@@ -130,10 +130,12 @@ simulate op
 }
 
 #[test]
-fn op_amp_inputs_are_treated_as_opaque_references() {
-    // Subcircuit internals are invisible to ERC, so no false positive here.
-    let report = compile(
-        "\
+fn builtin_and_typed_opamp_ac_coupled_inputs_require_dc_bias_while_external_remains_opaque() {
+    // Built-in op-amps (KESSETSU_OPAMP_V1, V2, LM358, TL072) and typed
+    // `subcircuit opamp` macromodels have infinite DC input impedance on in_p,
+    // in_n, vcc, and vee (only `out` is voltage-driven), so an AC-coupled input
+    // without a bias resistor to GND must fail ERC with KES-E010.
+    let ac_coupled = "\
 net GND
 net VCC
 net VEE
@@ -159,10 +161,80 @@ connect U1.out to OUT
 connect U1.vcc to VCC
 connect U1.vee to VEE
 simulate tran 10us 2ms
+";
+    let report = compile(ac_coupled);
+    assert_eq!(codes(&report, DiagnosticSeverity::Error), ["KES-E010"]);
+    assert!(
+        message(&report, "KES-E010").contains("net X"),
+        "{:?}",
+        report.diagnostics
+    );
+
+    // Typed user `subcircuit opamp` also catches floating inputs.
+    let typed_user = format!(
+        "subcircuit opamp UserOp (in_p,in_n,vcc,vee,out) version=1.0.0 license=MIT gain=100k bandwidth=1MHz\n{}",
+        ac_coupled.replace("opamp U1", "opamp U1 UserOp")
+    );
+    let typed_report = compile(&typed_user);
+    assert_eq!(
+        codes(&typed_report, DiagnosticSeverity::Error),
+        ["KES-E010"]
+    );
+
+    // Adding a DC bias resistor on the AC-coupled input resolves KES-E010.
+    let biased = format!(
+        "{ac_coupled}resistor RBIAS 100k\nconnect RBIAS.p1 to X\nconnect RBIAS.p2 to GND\n"
+    );
+    let biased_report = compile(&biased);
+    assert!(
+        !biased_report.has_errors(),
+        "{:?}",
+        biased_report.diagnostics
+    );
+    assert!(
+        !biased_report
+            .diagnostics
+            .iter()
+            .any(|d| d.code == "KES-E010")
+    );
+
+    // External subcircuit op-amps have unknown internals and remain opaque.
+    let ext_lib = b".subckt EXT_OPAMP in_p in_n vcc vee out\nRin in_p 0 1Meg\nEout out 0 in_p in_n 100k\n.ends EXT_OPAMP\n";
+    let ext_sha = {
+        use sha2::Digest;
+        format!("{:x}", sha2::Sha256::digest(ext_lib))
+    };
+    let ext_source = format!(
+        "external_subcircuit opamp ExtOp (in_p,in_n,vcc,vee,out) file=\"models/ext_op.lib\" entry=EXT_OPAMP sha256={ext_sha} version=1.0.0 license=MIT source=\"Test fixture\" simulator=ngspice redistribution=permitted\n{}",
+        ac_coupled.replace("opamp U1", "opamp U1 ExtOp")
+    );
+    let mut resources = kessetsu_core::models::ExternalModelResources::new();
+    resources.insert("models/ext_op.lib".to_string(), ext_lib.to_vec());
+    let ext_report = kessetsu_core::compiler::compile_source_with_resources(
+        &ext_source,
+        CompileOptions::default(),
+        &resources,
+    );
+    assert!(!ext_report.has_errors(), "{:?}", ext_report.diagnostics);
+    assert!(!ext_report.diagnostics.iter().any(|d| d.code == "KES-E010"));
+}
+
+#[test]
+fn circuit_without_any_ground_net_reports_kes_e010() {
+    let report = compile(
+        "\
+net A
+net B
+resistor R1 1k
+resistor R2 1k
+connect R1.p1, R2.p1 to A
+connect R1.p2, R2.p2 to B
+simulate op
 ",
     );
-    assert!(!report.has_errors(), "{:?}", report.diagnostics);
-    assert!(!report.diagnostics.iter().any(|d| d.code == "KES-E010"));
+    assert_eq!(codes(&report, DiagnosticSeverity::Error), ["KES-E010"]);
+    let text = message(&report, "KES-E010");
+    assert!(text.contains("no connected GND net"), "{text}");
 }
 
 #[test]

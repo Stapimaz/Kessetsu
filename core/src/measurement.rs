@@ -327,13 +327,14 @@ fn evaluate_reduction(
         match resolve_signal(&dataset.data, arguments[0], circuit) {
             Ok(Some(SignalData::Scalar(value))) => return reduce_scalar(metric, value),
             Ok(Some(SignalData::Series { axis, values })) => {
-                let values = if arguments.len() == 3 {
+                let (axis, values) = if arguments.len() == 3 {
                     let [start, stop] = arguments.window(1)?.ok_or("missing measurement window")?;
-                    windowed_values(&axis, &values, start, stop)?
+                    windowed_series(&axis, &values, start, stop)?
                 } else {
-                    values
+                    (axis, values)
                 };
-                return reduce_series(metric, &values);
+                let time_weighted = matches!(dataset.data, Dataset::Transient(_));
+                return reduce_series(metric, &axis, &values, time_weighted);
             }
             Ok(None) => continue,
             Err(message) => return Err(message),
@@ -704,7 +705,7 @@ fn evaluate_frequency(
     simulation: &SimulationResult,
 ) -> Result<f64, String> {
     let (axis, values) = transient_signal_windowed("frequency", arguments, circuit, simulation)?;
-    let mean = values.iter().sum::<f64>() / values.len() as f64;
+    let mean = time_weighted_average(&axis, &values)?;
     let crossings = rising_crossings(&axis, &values, mean);
     if crossings.len() < 2 {
         return Err("frequency requires at least two rising mean crossings".to_string());
@@ -1104,16 +1105,25 @@ fn evaluate_clipping(
     if upper <= lower {
         return Err("clipping requires lower rail < upper rail".to_string());
     }
-    let (_, values) = transient_signal(arguments[0], circuit, simulation)?;
+    let (axis, values) = transient_signal(arguments[0], circuit, simulation)?;
     if values.is_empty() {
         return Err("clipping requires transient samples".to_string());
     }
     let margin = (upper - lower).abs() * 1e-3;
-    let clipped = values
+    let clipped: Vec<f64> = values
         .iter()
-        .filter(|value| **value <= lower + margin || **value >= upper - margin)
-        .count();
-    Ok(clipped as f64 / values.len() as f64 * 100.0)
+        .map(|value| {
+            if *value <= lower + margin || *value >= upper - margin {
+                1.0
+            } else {
+                0.0
+            }
+        })
+        .collect();
+    if values.len() == 1 {
+        return Ok(clipped[0] * 100.0);
+    }
+    Ok(time_weighted_average(&axis, &clipped)? * 100.0)
 }
 
 fn evaluate_thd(
@@ -1999,28 +2009,6 @@ fn lookup_series<'a>(series: &'a RealSeriesDataset, key: &str) -> Option<&'a Vec
         })
 }
 
-fn windowed_values(
-    axis: &[f64],
-    values: &[f64],
-    start: f64,
-    stop: f64,
-) -> Result<Vec<f64>, String> {
-    if start < 0.0 || stop <= start {
-        return Err("measurement window requires 0 <= start < stop".to_string());
-    }
-    let selected = axis
-        .iter()
-        .zip(values)
-        .filter_map(|(time, value)| (*time >= start && *time <= stop).then_some(*value))
-        .collect::<Vec<_>>();
-    if selected.is_empty() {
-        return Err(format!(
-            "measurement window {start}..{stop} contains no samples"
-        ));
-    }
-    Ok(selected)
-}
-
 fn windowed_series(
     axis: &[f64],
     values: &[f64],
@@ -2126,7 +2114,12 @@ fn reduce_scalar(metric: &str, value: f64) -> Result<f64, String> {
     }
 }
 
-fn reduce_series(metric: &str, values: &[f64]) -> Result<f64, String> {
+fn reduce_series(
+    metric: &str,
+    axis: &[f64],
+    values: &[f64],
+    time_weighted: bool,
+) -> Result<f64, String> {
     if values.is_empty() {
         return Err("measurement series is empty".to_string());
     }
@@ -2140,10 +2133,24 @@ fn reduce_series(metric: &str, values: &[f64]) -> Result<f64, String> {
             let max = values.iter().copied().fold(f64::NEG_INFINITY, f64::max);
             Ok(max - min)
         }
-        "average" | "avg" => Ok(values.iter().sum::<f64>() / values.len() as f64),
-        "rms" => Ok(
-            (values.iter().map(|value| value * value).sum::<f64>() / values.len() as f64).sqrt(),
-        ),
+        "average" | "avg" => {
+            if time_weighted && axis.len() >= 2 {
+                time_weighted_average(axis, values)
+            } else {
+                Ok(values.iter().sum::<f64>() / values.len() as f64)
+            }
+        }
+        "rms" => {
+            if time_weighted && axis.len() >= 2 {
+                let squared = values.iter().map(|value| value * value).collect::<Vec<_>>();
+                Ok(time_weighted_average(axis, &squared)?.sqrt())
+            } else {
+                Ok(
+                    (values.iter().map(|value| value * value).sum::<f64>() / values.len() as f64)
+                        .sqrt(),
+                )
+            }
+        }
         _ => Err(format!(
             "metric '{metric}' is not supported for series data"
         )),
@@ -2803,7 +2810,8 @@ mod tests {
             BTreeMap::from([("out".to_string(), vec![0.0; 6])]),
         );
         assert!((eval("peak", "I(I1)", &circuit, &sim).unwrap() - 0.01).abs() < 1e-12);
-        assert!((eval("average", "I(I1)", &circuit, &sim).unwrap() - (0.03 / 6.0)).abs() < 1e-12);
+        // Trapezoidal integral over [0, 3ms] of the 0->10mA->10mA->0 trapezoid is 20uA*s -> 20u/3m A.
+        assert!((eval("average", "I(I1)", &circuit, &sim).unwrap() - (0.02 / 3.0)).abs() < 1e-12);
     }
 
     #[test]
@@ -3232,5 +3240,106 @@ assert dissipation(VIN) == 0W
         assert!((values[3] - 10.0).abs() < 1e-6);
         assert!((values[4] - 1e-5).abs() < 1e-9);
         let _ = &mut circuit;
+    }
+
+    #[test]
+    fn transient_average_rms_clipping_and_frequency_are_time_weighted_on_nonuniform_steps() {
+        let circuit = test_circuit("resistor RL 8\nconnect RL.p1 to OUT\nconnect RL.p2 to GND\n");
+
+        // Non-uniform adaptive timesteps: 100 dense samples near t=0..0.1ms at v=10V,
+        // and only 2 sparse samples spanning t=0.1ms..1.0ms at v=0V.
+        // True time-weighted average is ~1V (not ~9.8V), true RMS is ~sqrt(10) V,
+        // and rms^2 / RL must match output_power bit-for-bit.
+        let mut axis = Vec::new();
+        let mut out = Vec::new();
+        for i in 0..=100 {
+            axis.push(i as f64 * 1e-6); // 0..100us at 10V
+            out.push(10.0);
+        }
+        // Sharp step down over 1us, then sparse hold at 0V until 1ms.
+        axis.push(101e-6);
+        out.push(0.0);
+        axis.push(500e-6);
+        out.push(0.0);
+        axis.push(1000e-6);
+        out.push(0.0);
+
+        let sim = tran_sim(
+            axis.clone(),
+            BTreeMap::from([("out".to_string(), out.clone())]),
+        );
+
+        let avg = eval("average", "V(OUT)", &circuit, &sim).unwrap();
+        let expected_avg = (100e-6 * 10.0 + 1e-6 * 5.0) / 1000e-6;
+        assert!(
+            (avg - expected_avg).abs() < 1e-12,
+            "expected time-weighted avg {expected_avg}, got {avg}"
+        );
+
+        let rms = eval("rms", "V(OUT)", &circuit, &sim).unwrap();
+        let expected_rms = ((100e-6_f64 * 100.0 + 1e-6 * 50.0) / 1000e-6).sqrt();
+        assert!(
+            (rms - expected_rms).abs() < 1e-12,
+            "expected time-weighted rms {expected_rms}, got {rms}"
+        );
+
+        let power = eval("output_power", "V(OUT), RL", &circuit, &sim).unwrap();
+        let rms_power = rms * rms / 8.0;
+        assert!(
+            (power - rms_power).abs() < 1e-12,
+            "output_power ({power}) must match rms^2 / R ({rms_power})"
+        );
+
+        // Clipping: signal is at upper rail (10V) for 100us out of 1000us (~10.05%),
+        // even though >97% of the samples are at 10V.
+        let clip = eval("clipping", "V(OUT), -10V, 10V", &circuit, &sim).unwrap();
+        let expected_clip = (100e-6 + 0.5e-6) / 1000e-6 * 100.0;
+        assert!(
+            (clip - expected_clip).abs() < 1e-9,
+            "expected time-weighted clipping {expected_clip}%, got {clip}%"
+        );
+
+        // Frequency with heavily non-uniform sampling concentrated in the positive half-cycles:
+        // unweighted mean would be biased near +0.9V (still crossing or distorted), whereas
+        // time-weighted mean stays near 0V so rising crossings yield exact 1kHz.
+        let mut freq_axis = Vec::new();
+        let mut freq_vals = Vec::new();
+        let period = 1e-3;
+        for cycle in 0..4 {
+            let base = cycle as f64 * period;
+            // Dense samples on positive half [0, 0.5ms]
+            for k in 0..50 {
+                let t = base + (k as f64 / 50.0) * (0.5 * period);
+                freq_axis.push(t);
+                freq_vals.push((std::f64::consts::TAU * 1000.0 * t).sin());
+            }
+            // Coarse samples on negative half [0.5ms, 1.0ms)
+            for k in 0..4 {
+                let t = base + 0.5 * period + (k as f64 / 4.0) * (0.5 * period);
+                freq_axis.push(t);
+                freq_vals.push((std::f64::consts::TAU * 1000.0 * t).sin());
+            }
+        }
+        freq_axis.push(4.0 * period);
+        freq_vals.push(0.0);
+        let freq_sim = tran_sim(freq_axis, BTreeMap::from([("out".to_string(), freq_vals)]));
+        let measured_freq = eval("frequency", "V(OUT)", &circuit, &freq_sim).unwrap();
+        assert!(
+            (measured_freq - 1000.0).abs() < 5.0,
+            "expected ~1000Hz with non-uniform sampling, got {measured_freq}"
+        );
+
+        // DC sweep keeps arithmetic mean over sweep points (including descending sweeps).
+        let dc = dc_sim(
+            vec![5.0, 2.0, 0.0],
+            BTreeMap::from([("out".to_string(), vec![1.0, 4.0, 7.0])]),
+        );
+        assert!((eval("average", "V(OUT)", &circuit, &dc).unwrap() - 4.0).abs() < 1e-12);
+        assert!(
+            (eval("rms", "V(OUT)", &circuit, &dc).unwrap()
+                - ((1.0 + 16.0 + 49.0) / 3.0_f64).sqrt())
+            .abs()
+                < 1e-12
+        );
     }
 }

@@ -428,3 +428,140 @@ fn mcp_stdio_server_exposes_and_executes_verified_core_tools() {
             .is_some_and(|s| s.contains("KESSETSU_OPAMP_V2"))
     );
 }
+
+#[test]
+fn mcp_exposes_annotations_2025_03_26_and_bench_render_export() {
+    let workspace = TestWorkspace::new("mcp-annotations-bench");
+    let bench_src = "\
+dut Divider
+net GND
+net IN
+net OUT
+source VIN 10V
+use Divider U1
+connect VIN.plus to IN
+connect VIN.minus to GND
+connect U1.in to IN
+connect U1.out to OUT
+connect U1.gnd to GND
+simulate op
+assert value(V(OUT)) > 4.9V
+";
+    let design_src = "\
+module Divider(in, out, gnd) {
+  resistor R1 1k
+  resistor R2 1k
+  connect R1.p1 to in
+  connect R1.p2 to out
+  connect R2.p1 to out
+  connect R2.p2 to gnd
+}
+";
+
+    let requests = [
+        serde_json::json!({
+            "jsonrpc": "2.0",
+            "id": 1,
+            "method": "initialize",
+            "params": { "protocolVersion": "2025-03-26" }
+        })
+        .to_string(),
+        serde_json::json!({
+            "jsonrpc": "2.0",
+            "id": 2,
+            "method": "tools/list"
+        })
+        .to_string(),
+        serde_json::json!({
+            "jsonrpc": "2.0",
+            "id": 3,
+            "method": "tools/call",
+            "params": {
+                "name": "kessetsu_render_schematic",
+                "arguments": {
+                    "source": design_src,
+                    "format": "svg"
+                }
+            }
+        })
+        .to_string(),
+        serde_json::json!({
+            "jsonrpc": "2.0",
+            "id": 4,
+            "method": "tools/call",
+            "params": {
+                "name": "kessetsu_render_schematic",
+                "arguments": {
+                    "source": design_src,
+                    "bench": bench_src,
+                    "format": "svg"
+                }
+            }
+        })
+        .to_string(),
+        serde_json::json!({
+            "jsonrpc": "2.0",
+            "id": 5,
+            "method": "tools/call",
+            "params": {
+                "name": "kessetsu_export",
+                "arguments": {
+                    "source": design_src,
+                    "bench": bench_src,
+                    "target": "ltspice"
+                }
+            }
+        })
+        .to_string(),
+    ]
+    .join("\n")
+        + "\n";
+
+    let output = workspace.run_cli_with_stdin(&["mcp"], &requests);
+    assert_eq!(output.status.code(), Some(0));
+    let lines: Vec<Value> = String::from_utf8_lossy(&output.stdout)
+        .lines()
+        .filter(|line| !line.trim().is_empty())
+        .map(|line| serde_json::from_str(line).expect("MCP JSON response"))
+        .collect();
+    assert_eq!(lines.len(), 5);
+
+    // 2025-03-26 negotiated cleanly.
+    assert_eq!(lines[0]["result"]["protocolVersion"], "2025-03-26");
+
+    // All 12 tools expose complete MCP annotations.
+    let tools = lines[1]["result"]["tools"].as_array().expect("tools array");
+    assert_eq!(tools.len(), 12);
+    for tool in tools {
+        let ann = tool["annotations"]
+            .as_object()
+            .unwrap_or_else(|| panic!("missing annotations on {}", tool["name"]));
+        assert!(ann.contains_key("readOnlyHint"));
+        assert!(ann.contains_key("destructiveHint"));
+        assert!(ann.contains_key("idempotentHint"));
+        assert!(ann.contains_key("openWorldHint"));
+    }
+
+    // Module-only render without bench fails closed with KES-X020.
+    assert_eq!(lines[2]["result"]["structuredContent"]["status"], "error");
+    assert_eq!(
+        lines[2]["result"]["structuredContent"]["diagnostics"][0]["code"],
+        "KES-X020"
+    );
+
+    // Render with bench succeeds and returns SVG content.
+    assert_eq!(lines[3]["result"]["isError"], false);
+    assert!(
+        lines[3]["result"]["content"][1]["text"]
+            .as_str()
+            .is_some_and(|svg| svg.starts_with("<svg"))
+    );
+
+    // Export with bench succeeds and returns LTspice schematic with DUT resistors.
+    assert_eq!(lines[4]["result"]["isError"], false);
+    assert!(
+        lines[4]["result"]["content"][1]["text"]
+            .as_str()
+            .is_some_and(|asc| asc.contains("U1_R1") && asc.contains("U1_R2"))
+    );
+}

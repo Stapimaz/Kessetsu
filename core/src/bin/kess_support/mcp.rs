@@ -11,7 +11,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicU64, Ordering};
 
-const PROTOCOL_VERSIONS: &[&str] = &["2025-11-25", "2025-06-18"];
+const PROTOCOL_VERSIONS: &[&str] = &["2025-11-25", "2025-06-18", "2025-03-26"];
 const DEFAULT_PROTOCOL_VERSION: &str = "2025-06-18";
 const GUIDE: &str = include_str!("../../../../docs/guides/agent-workflow.md");
 const INSTRUCTIONS: &str = "Kessetsu verifies analog circuits. Available tools: kessetsu_guide, kessetsu_capabilities, kessetsu_tool (calculators returning components, editable .kess, and share_url), kessetsu_import_spice, kessetsu_check, kessetsu_simulate (supports measure expressions), kessetsu_test, kessetsu_render_schematic, kessetsu_export, kessetsu_study_plan, kessetsu_study_run, and kessetsu_share_link. Workflow: (1) write measurable requirements as .kessreq assertion lines before designing; (2) write readable .kess source (or import SPICE via kessetsu_import_spice, or start from kessetsu_tool) with named nets; (3) kessetsu_check and fix ERC errors; (4) kessetsu_test with the unchanged requirements (and optional kessetsu_study_plan / kessetsu_study_run sweeps or tolerances) iterating on the design only; (5) kessetsu_render_schematic for human review; (6) kessetsu_export for handoff and call kessetsu_share_link so you include the clickable https://kessetsu.com/#kessetsu=1... link when presenting a verified circuit; (7) report the PASS table, share URL, and assumptions honestly. Call kessetsu_guide once for syntax and metrics.";
@@ -110,7 +110,23 @@ fn source_properties() -> Value {
     })
 }
 
-fn tool(name: &str, title: &str, description: &str, extra: Value, required: &[&str]) -> Value {
+fn tool_annotations(read_only: bool) -> Value {
+    json!({
+        "readOnlyHint": read_only,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+    })
+}
+
+fn tool(
+    name: &str,
+    title: &str,
+    description: &str,
+    extra: Value,
+    required: &[&str],
+    read_only: bool,
+) -> Value {
     let mut properties = source_properties();
     if let (Some(base), Some(extra)) = (properties.as_object_mut(), extra.as_object()) {
         for (key, value) in extra {
@@ -121,6 +137,7 @@ fn tool(name: &str, title: &str, description: &str, extra: Value, required: &[&s
         "name": name,
         "title": title,
         "description": description,
+        "annotations": tool_annotations(read_only),
         "inputSchema": {
             "type": "object",
             "properties": properties,
@@ -136,12 +153,14 @@ fn tool_definitions() -> Vec<Value> {
             "name": "kessetsu_guide",
             "title": "Kessetsu design workflow and syntax",
             "description": "Returns the disciplined agent workflow, .kess syntax, .kessreq requirement syntax and metric list. Call once before designing.",
+            "annotations": tool_annotations(true),
             "inputSchema": { "type": "object", "properties": {}, "additionalProperties": false },
         }),
         json!({
             "name": "kessetsu_capabilities",
             "title": "Installed Kessetsu capabilities",
             "description": "Versioned manifest of commands, contracts, metrics, exports and limits of this installed build.",
+            "annotations": tool_annotations(true),
             "inputSchema": { "type": "object", "properties": {}, "additionalProperties": false },
         }),
         tool(
@@ -150,6 +169,7 @@ fn tool_definitions() -> Vec<Value> {
             "Parses the circuit and runs Electrical Rules Check (floating pins, shorted sources, ambiguous ground, naming conflicts) without simulating. Fix errors here before simulating.",
             json!({}),
             &[],
+            true,
         ),
         tool(
             "kessetsu_simulate",
@@ -168,6 +188,7 @@ fn tool_definitions() -> Vec<Value> {
                 }
             }),
             &[],
+            true,
         ),
         tool(
             "kessetsu_test",
@@ -213,36 +234,64 @@ fn tool_definitions() -> Vec<Value> {
                 }
             }),
             &[],
+            false,
         ),
         tool(
             "kessetsu_render_schematic",
             "Render schematic",
-            "Renders the verified canonical schematic. Returns a PNG image (or SVG text) so you and the human can review the circuit. Optionally saves it to 'output_path'.",
+            "Renders the verified canonical schematic. Returns a PNG image (or SVG text) so you and the human can review the circuit. For module-only designs, supply 'bench' or 'bench_path' to compose the DUT inside its test bench before rendering. Optionally saves it to 'output_path'.",
             json!({
                 "format": { "type": "string", "enum": ["png", "svg"], "description": "Default png." },
+                "bench": {
+                    "type": "string",
+                    "description": "Optional human-owned test bench .kess text with a 'dut <Module>' line; composes the design's DUT module inside the bench before rendering."
+                },
+                "bench_path": {
+                    "type": "string",
+                    "description": "Optional path to a bench .kess file instead of 'bench'."
+                },
+                "bench_sha256": {
+                    "type": "string",
+                    "description": "Optional expected sha256 of the bench; the run fails closed if it changed."
+                },
                 "output_path": { "type": "string", "description": "Optional file to save (.png/.svg/.pdf)." },
                 "overwrite": { "type": "boolean", "description": "Allow replacing an existing output_path." }
             }),
             &[],
+            false,
         ),
         tool(
             "kessetsu_export",
             "Export engineering artifact",
-            "Exports KiCad schematic, LTspice schematic, BOM CSV, canonical SPICE, schematic JSON or a handoff manifest. Returns the text and optionally saves it.",
+            "Exports KiCad schematic, LTspice schematic, BOM CSV, canonical SPICE, schematic JSON or a handoff manifest. For module-only designs, supply 'bench' or 'bench_path' to compose the DUT inside its test bench before exporting. Returns the text and optionally saves it.",
             json!({
                 "target": {
                     "type": "string",
                     "enum": ["kicad", "ltspice", "bom-csv", "spice", "schematic-json", "handoff-json"]
                 },
+                "bench": {
+                    "type": "string",
+                    "description": "Optional human-owned test bench .kess text with a 'dut <Module>' line; composes the design's DUT module inside the bench before exporting."
+                },
+                "bench_path": {
+                    "type": "string",
+                    "description": "Optional path to a bench .kess file instead of 'bench'."
+                },
+                "bench_sha256": {
+                    "type": "string",
+                    "description": "Optional expected sha256 of the bench; the run fails closed if it changed."
+                },
                 "output_path": { "type": "string", "description": "Optional file to save." },
                 "overwrite": { "type": "boolean", "description": "Allow replacing an existing output_path." }
             }),
             &["target"],
+            false,
         ),
         json!({
             "name": "kessetsu_import_spice",
             "title": "Convert SPICE to Kessetsu source",
             "description": "Converts a supported Ngspice-style netlist into readable, canonically verified .kess source with a name mapping. Unsupported constructs fail with line numbers.",
+            "annotations": tool_annotations(true),
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -256,6 +305,7 @@ fn tool_definitions() -> Vec<Value> {
             "name": "kessetsu_tool",
             "title": "Nominal circuit calculator",
             "description": "Run Kessetsu's nominal analytical circuit calculators (divider for voltage dividers, rc_lowpass for passive RC low-pass filters, non_inverting_opamp for non-inverting op-amp gain stages, and zener_regulator for Zener shunt regulators) with exact, E12, or E24 preferred value selection, returning calculated component values and editable .kess source.",
+            "annotations": tool_annotations(false),
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -347,6 +397,7 @@ fn tool_definitions() -> Vec<Value> {
             "name": "kessetsu_study_plan",
             "title": "Plan parameter or tolerance study",
             "description": "Create or validate a deterministic Kessetsu parameter/tolerance/temperature study plan (kessetsu.experiment.v1) and return its case matrix and identity without running simulations.",
+            "annotations": tool_annotations(false),
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -387,6 +438,7 @@ fn tool_definitions() -> Vec<Value> {
             "name": "kessetsu_study_run",
             "title": "Run parameter or tolerance study",
             "description": "Execute a deterministic Kessetsu parameter, tolerance-corner, Monte Carlo, or temperature study (kessetsu.experiment.v1) in Ngspice and return the structured kessetsu.experiment-results.v1 verification report.",
+            "annotations": tool_annotations(false),
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -448,6 +500,7 @@ fn tool_definitions() -> Vec<Value> {
                 }
             }),
             &[],
+            true,
         ),
     ]
 }
@@ -717,26 +770,11 @@ fn strip_inline_assert_lines(source: &str) -> String {
     result
 }
 
-fn test_command(arguments: &Value) -> Result<CliOutput, String> {
-    if arguments
-        .get("requirements")
-        .and_then(Value::as_str)
-        .is_some()
-        && arguments
-            .get("requirements_path")
-            .and_then(Value::as_str)
-            .is_some()
-    {
-        return Err("provide either 'requirements' or 'requirements_path', not both".into());
-    }
+fn stage_bench_args(arguments: &Value, temp: &TempDir) -> Result<Vec<String>, String> {
     let has = |key: &str| arguments.get(key).and_then(Value::as_str).is_some();
     if has("bench") && has("bench_path") {
         return Err("provide either 'bench' or 'bench_path', not both".into());
     }
-    if (has("bench") || has("bench_path")) && (has("requirements") || has("requirements_path")) {
-        return Err("a bench owns its assertions; do not combine it with 'requirements'".into());
-    }
-    let temp = TempDir::new("test")?;
     let mut extra = Vec::new();
     let bench_path = if let Some(text) = arguments.get("bench").and_then(Value::as_str) {
         let path = temp.0.join("bench.kess");
@@ -755,7 +793,30 @@ fn test_command(arguments: &Value) -> Result<CliOutput, String> {
             extra.push("--bench-sha256".to_string());
             extra.push(hash.to_string());
         }
+    } else if has("bench_sha256") {
+        return Err("'bench_sha256' requires 'bench' or 'bench_path'".into());
     }
+    Ok(extra)
+}
+
+fn test_command(arguments: &Value) -> Result<CliOutput, String> {
+    if arguments
+        .get("requirements")
+        .and_then(Value::as_str)
+        .is_some()
+        && arguments
+            .get("requirements_path")
+            .and_then(Value::as_str)
+            .is_some()
+    {
+        return Err("provide either 'requirements' or 'requirements_path', not both".into());
+    }
+    let has = |key: &str| arguments.get(key).and_then(Value::as_str).is_some();
+    if (has("bench") || has("bench_path")) && (has("requirements") || has("requirements_path")) {
+        return Err("a bench owns its assertions; do not combine it with 'requirements'".into());
+    }
+    let temp = TempDir::new("test")?;
+    let mut extra = stage_bench_args(arguments, &temp)?;
     let requirements_path = if let Some(text) =
         arguments.get("requirements").and_then(Value::as_str)
     {
@@ -821,10 +882,12 @@ fn file_command(
 ) -> Result<FileCommandOutput, String> {
     let (source, input) = circuit_source(arguments)?;
     let temp = TempDir::new("file")?;
+    let mut bench_args = stage_bench_args(arguments, &temp)?;
     let staged = temp.0.join(format!("output.{extension}"));
     let mut args = base_arguments(command, arguments, &input);
     args.push("--output".into());
     args.push(staged.display().to_string());
+    args.append(&mut bench_args);
     args.append(&mut extra);
     let refs = args.iter().map(String::as_str).collect::<Vec<_>>();
     let output = run_cli(&refs, Some(&source))?;
@@ -1694,12 +1757,70 @@ mod tests {
         .unwrap();
         assert_eq!(modern["result"]["protocolVersion"], "2025-11-25");
 
-        let legacy_fallback = handle_message(&json!({
+        let march_2025 = handle_message(&json!({
             "jsonrpc": "2.0", "id": 3, "method": "initialize",
             "params": { "protocolVersion": "2025-03-26" }
         }))
         .unwrap();
+        assert_eq!(march_2025["result"]["protocolVersion"], "2025-03-26");
+
+        let legacy_fallback = handle_message(&json!({
+            "jsonrpc": "2.0", "id": 4, "method": "initialize",
+            "params": { "protocolVersion": "2024-11-05" }
+        }))
+        .unwrap();
         assert_eq!(legacy_fallback["result"]["protocolVersion"], "2025-06-18");
+    }
+
+    #[test]
+    fn all_twelve_tools_declare_accurate_mcp_annotations() {
+        let tools = tool_definitions();
+        assert_eq!(tools.len(), 12);
+        let read_only_tools = [
+            "kessetsu_guide",
+            "kessetsu_capabilities",
+            "kessetsu_check",
+            "kessetsu_simulate",
+            "kessetsu_import_spice",
+            "kessetsu_share_link",
+        ];
+        for def in &tools {
+            let name = def["name"].as_str().expect("tool name");
+            let ann = def["annotations"]
+                .as_object()
+                .unwrap_or_else(|| panic!("missing annotations on {name}"));
+            let expected_read_only = read_only_tools.contains(&name);
+            assert_eq!(
+                ann.get("readOnlyHint").and_then(Value::as_bool),
+                Some(expected_read_only),
+                "{name} readOnlyHint"
+            );
+            assert_eq!(
+                ann.get("destructiveHint").and_then(Value::as_bool),
+                Some(false),
+                "{name} destructiveHint"
+            );
+            assert_eq!(
+                ann.get("idempotentHint").and_then(Value::as_bool),
+                Some(true),
+                "{name} idempotentHint"
+            );
+            assert_eq!(
+                ann.get("openWorldHint").and_then(Value::as_bool),
+                Some(false),
+                "{name} openWorldHint"
+            );
+        }
+        for name in ["kessetsu_render_schematic", "kessetsu_export"] {
+            let def = tools
+                .iter()
+                .find(|t| t["name"] == name)
+                .expect("tool exists");
+            let props = def["inputSchema"]["properties"].as_object().unwrap();
+            for key in ["bench", "bench_path", "bench_sha256"] {
+                assert!(props.contains_key(key), "{name} missing {key}");
+            }
+        }
     }
 
     #[test]

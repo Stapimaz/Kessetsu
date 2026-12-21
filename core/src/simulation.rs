@@ -764,6 +764,13 @@ mod native {
         Ok(bytes)
     }
 
+    #[cfg(unix)]
+    pub(super) const UNIX_NGSPICE_FALLBACK_PATHS: &[&str] = &[
+        "/opt/homebrew/bin/ngspice",
+        "/usr/local/bin/ngspice",
+        "/opt/local/bin/ngspice",
+    ];
+
     fn discover_ngspice_path() -> PathBuf {
         if let Some(configured_path) = env::var_os("KESSETSU_NGSPICE")
             && !configured_path.is_empty()
@@ -797,22 +804,77 @@ mod native {
                 candidates.push(ancestor.join("core/tools/ngspice/bin").join(binary_name));
             }
         }
-        candidates
+        let fallbacks: Vec<PathBuf> = {
+            #[cfg(unix)]
+            {
+                UNIX_NGSPICE_FALLBACK_PATHS
+                    .iter()
+                    .map(PathBuf::from)
+                    .collect()
+            }
+            #[cfg(not(unix))]
+            {
+                Vec::new()
+            }
+        };
+        resolve_ngspice_path(
+            &candidates,
+            env::var_os("PATH").as_deref(),
+            &fallbacks,
+            binary_name,
+        )
+    }
+
+    pub(super) fn resolve_ngspice_path(
+        packaged: &[PathBuf],
+        path_env: Option<&std::ffi::OsStr>,
+        fallbacks: &[PathBuf],
+        binary_name: &str,
+    ) -> PathBuf {
+        packaged
             .iter()
             .find_map(|candidate| canonical_executable(candidate))
-            .or_else(|| executable_on_path(binary_name))
+            .or_else(|| executable_on_path_env(path_env, binary_name))
+            .or_else(|| {
+                fallbacks
+                    .iter()
+                    .find_map(|candidate| canonical_executable(candidate))
+            })
             .unwrap_or_else(|| PathBuf::from(binary_name))
     }
 
+    fn is_executable(candidate: &Path) -> bool {
+        if !candidate.is_file() {
+            return false;
+        }
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            fs::metadata(candidate)
+                .map(|meta| meta.permissions().mode() & 0o111 != 0)
+                .unwrap_or(false)
+        }
+        #[cfg(not(unix))]
+        {
+            true
+        }
+    }
+
     fn canonical_executable(candidate: &Path) -> Option<PathBuf> {
-        candidate
-            .is_file()
+        is_executable(candidate)
             .then(|| fs::canonicalize(candidate).unwrap_or_else(|_| candidate.to_path_buf()))
     }
 
     fn executable_on_path(binary_name: &str) -> Option<PathBuf> {
-        env::var_os("PATH").and_then(|path| {
-            env::split_paths(&path)
+        executable_on_path_env(env::var_os("PATH").as_deref(), binary_name)
+    }
+
+    fn executable_on_path_env(
+        path_env: Option<&std::ffi::OsStr>,
+        binary_name: &str,
+    ) -> Option<PathBuf> {
+        path_env.and_then(|path| {
+            env::split_paths(path)
                 .map(|directory| directory.join(binary_name))
                 .find_map(|candidate| canonical_executable(&candidate))
         })
@@ -899,5 +961,123 @@ mod tests {
         drop(second);
         assert!(!first_path.exists());
         assert!(!second_path.exists());
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    #[test]
+    fn ngspice_discovery_probes_packaged_then_path_then_fallbacks() {
+        use super::native::{RunDirectory, resolve_ngspice_path};
+        use std::ffi::OsString;
+        use std::fs;
+        use std::path::PathBuf;
+
+        let dir = RunDirectory::create().expect("temp dir");
+        let packaged_bin = dir.path().join("packaged").join("ngspice");
+        let path_dir = dir.path().join("path_bin");
+        let path_bin = path_dir.join("ngspice");
+        let fallback_first = dir.path().join("homebrew").join("ngspice");
+        let fallback_second = dir.path().join("local").join("ngspice");
+        let missing = dir.path().join("missing").join("ngspice");
+
+        let create_exec = |path: &PathBuf| {
+            fs::create_dir_all(path.parent().unwrap()).unwrap();
+            fs::write(path, "stub").unwrap();
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::PermissionsExt;
+                let mut perms = fs::metadata(path).unwrap().permissions();
+                perms.set_mode(0o755);
+                fs::set_permissions(path, perms).unwrap();
+            }
+        };
+
+        create_exec(&fallback_second);
+        let empty_path = OsString::new();
+        // When packaged and PATH have no match, probes fallbacks in order.
+        let found_second = resolve_ngspice_path(
+            std::slice::from_ref(&missing),
+            Some(&empty_path),
+            &[fallback_first.clone(), fallback_second.clone()],
+            "ngspice",
+        );
+        assert_eq!(
+            found_second,
+            fs::canonicalize(&fallback_second).unwrap_or_else(|_| fallback_second.clone())
+        );
+
+        // First matching fallback wins over later fallbacks.
+        create_exec(&fallback_first);
+        let found_first = resolve_ngspice_path(
+            std::slice::from_ref(&missing),
+            Some(&empty_path),
+            &[fallback_first.clone(), fallback_second.clone()],
+            "ngspice",
+        );
+        assert_eq!(
+            found_first,
+            fs::canonicalize(&fallback_first).unwrap_or_else(|_| fallback_first.clone())
+        );
+
+        // PATH takes precedence over fallbacks.
+        create_exec(&path_bin);
+        let path_env = std::env::join_paths([&path_dir]).unwrap();
+        let found_path = resolve_ngspice_path(
+            std::slice::from_ref(&missing),
+            Some(&path_env),
+            &[fallback_first.clone(), fallback_second.clone()],
+            "ngspice",
+        );
+        assert_eq!(
+            found_path,
+            fs::canonicalize(&path_bin).unwrap_or_else(|_| path_bin.clone())
+        );
+
+        // Packaged candidate takes precedence over PATH and fallbacks.
+        create_exec(&packaged_bin);
+        let found_packaged = resolve_ngspice_path(
+            std::slice::from_ref(&packaged_bin),
+            Some(&path_env),
+            &[fallback_first.clone(), fallback_second.clone()],
+            "ngspice",
+        );
+        assert_eq!(
+            found_packaged,
+            fs::canonicalize(&packaged_bin).unwrap_or_else(|_| packaged_bin.clone())
+        );
+
+        // Nothing found falls back to bare binary name.
+        let found_bare = resolve_ngspice_path(
+            std::slice::from_ref(&missing),
+            Some(&empty_path),
+            std::slice::from_ref(&missing),
+            "ngspice",
+        );
+        assert_eq!(found_bare, PathBuf::from("ngspice"));
+
+        #[cfg(unix)]
+        {
+            assert_eq!(
+                super::native::UNIX_NGSPICE_FALLBACK_PATHS,
+                [
+                    "/opt/homebrew/bin/ngspice",
+                    "/usr/local/bin/ngspice",
+                    "/opt/local/bin/ngspice",
+                ]
+            );
+            // Non-executable file on Unix must be skipped.
+            let non_exec = dir.path().join("non_exec").join("ngspice");
+            fs::create_dir_all(non_exec.parent().unwrap()).unwrap();
+            fs::write(&non_exec, "not executable").unwrap();
+            let skipped = resolve_ngspice_path(
+                std::slice::from_ref(&non_exec),
+                Some(&empty_path),
+                std::slice::from_ref(&fallback_first),
+                "ngspice",
+            );
+            assert_eq!(
+                skipped,
+                fs::canonicalize(&fallback_first).unwrap_or_else(|_| fallback_first.clone())
+            );
+        }
     }
 }

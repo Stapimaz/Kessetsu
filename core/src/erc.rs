@@ -364,47 +364,78 @@ struct DcTopology {
     /// Branches that fix the voltage between two pins at DC: independent and
     /// controlled voltage sources, current-sense branches and inductors.
     voltage_defined: &'static [(&'static str, &'static str)],
-    /// Opaque subcircuits (op-amps, external devices). Their internals are not
-    /// visible to ERC, so each pin is assumed to provide its own DC reference.
+    /// Specific pins that carry an internal DC reference to ground (for example
+    /// the voltage-driven `out` terminal of built-in and typed op-amp
+    /// macromodels, whose `in_p`/`in_n`/`vcc`/`vee` pins are high-impedance).
+    grounded_pins: &'static [&'static str],
+    /// Opaque external subcircuits whose internals are invisible to ERC, so
+    /// every pin is assumed to provide its own DC reference.
     opaque: bool,
 }
 
 const NO_GROUPS: &[&[&str]] = &[];
 const NO_BRANCHES: &[(&str, &str)] = &[];
+const NO_PINS: &[&str] = &[];
 
-fn dc_topology(kind: &ComponentKind) -> DcTopology {
-    let (conductive, voltage_defined, opaque): (&'static [&'static [&'static str]], _, _) =
-        match kind {
-            ComponentKind::Resistor | ComponentKind::Diode | ComponentKind::Switch => {
-                (&[&["p1", "p2"]], NO_BRANCHES, false)
-            }
-            ComponentKind::Inductor => (&[&["p1", "p2"]], &[("p1", "p2")][..], false),
-            ComponentKind::Capacitor
-            | ComponentKind::CurrentSource
-            | ComponentKind::Vccs
-            | ComponentKind::ModulePort => (NO_GROUPS, NO_BRANCHES, false),
-            ComponentKind::BJT(_) => (&[&["c", "b", "e"]], NO_BRANCHES, false),
-            // The insulated gate has no DC path; the bulk defaults to the source.
-            ComponentKind::MOSFET(_) => (&[&["d", "s", "b"]], NO_BRANCHES, false),
-            ComponentKind::JFET(_) => (&[&["d", "g", "s"]], NO_BRANCHES, false),
-            ComponentKind::OpAmp | ComponentKind::ExternalDevice(_) => {
-                (NO_GROUPS, NO_BRANCHES, true)
-            }
-            ComponentKind::VoltageSource => {
-                (&[&["plus", "minus"]], &[("plus", "minus")][..], false)
-            }
-            ComponentKind::Vcvs => (&[&["p_out", "n_out"]], &[("p_out", "n_out")][..], false),
-            ComponentKind::Ccvs => (
-                &[&["p_out", "n_out"], &["ctrl_p", "ctrl_n"]],
-                &[("p_out", "n_out"), ("ctrl_p", "ctrl_n")][..],
-                false,
-            ),
-            ComponentKind::Cccs => (&[&["ctrl_p", "ctrl_n"]], &[("ctrl_p", "ctrl_n")][..], false),
-        };
-    DcTopology {
+fn dc_topology(comp: &IRComponent) -> DcTopology {
+    let topology = |conductive, voltage_defined, grounded_pins, opaque| DcTopology {
         conductive,
         voltage_defined,
+        grounded_pins,
         opaque,
+    };
+    match &comp.kind {
+        ComponentKind::Resistor | ComponentKind::Diode | ComponentKind::Switch => {
+            topology(&[&["p1", "p2"]], NO_BRANCHES, NO_PINS, false)
+        }
+        ComponentKind::Inductor => topology(&[&["p1", "p2"]], &[("p1", "p2")][..], NO_PINS, false),
+        ComponentKind::Capacitor
+        | ComponentKind::CurrentSource
+        | ComponentKind::Vccs
+        | ComponentKind::ModulePort => topology(NO_GROUPS, NO_BRANCHES, NO_PINS, false),
+        ComponentKind::BJT(_) => topology(&[&["c", "b", "e"]], NO_BRANCHES, NO_PINS, false),
+        // The insulated gate has no DC path; the bulk defaults to the source.
+        ComponentKind::MOSFET(_) => topology(&[&["d", "s", "b"]], NO_BRANCHES, NO_PINS, false),
+        ComponentKind::JFET(_) => topology(&[&["d", "g", "s"]], NO_BRANCHES, NO_PINS, false),
+        ComponentKind::OpAmp => {
+            let is_external = comp.model.as_ref().is_some_and(|model| {
+                matches!(model.source, ModelSource::External)
+                    || matches!(model.definition, ModelDefinition::ExternalSubcircuit { .. })
+            });
+            if is_external {
+                topology(NO_GROUPS, NO_BRANCHES, NO_PINS, true)
+            } else {
+                // Built-in, package, and typed `subcircuit opamp` models only
+                // provide a DC path on `out`; `in_p`, `in_n`, `vcc` and `vee`
+                // are high-impedance sensed nodes.
+                topology(NO_GROUPS, NO_BRANCHES, &["out"], false)
+            }
+        }
+        ComponentKind::ExternalDevice(_) => topology(NO_GROUPS, NO_BRANCHES, NO_PINS, true),
+        ComponentKind::VoltageSource => topology(
+            &[&["plus", "minus"]],
+            &[("plus", "minus")][..],
+            NO_PINS,
+            false,
+        ),
+        ComponentKind::Vcvs => topology(
+            &[&["p_out", "n_out"]],
+            &[("p_out", "n_out")][..],
+            NO_PINS,
+            false,
+        ),
+        ComponentKind::Ccvs => topology(
+            &[&["p_out", "n_out"], &["ctrl_p", "ctrl_n"]],
+            &[("p_out", "n_out"), ("ctrl_p", "ctrl_n")][..],
+            NO_PINS,
+            false,
+        ),
+        ComponentKind::Cccs => topology(
+            &[&["ctrl_p", "ctrl_n"]],
+            &[("ctrl_p", "ctrl_n")][..],
+            NO_PINS,
+            false,
+        ),
     }
 }
 
@@ -548,7 +579,7 @@ fn check_structure(circuit: &CircuitIR, graph: &NetlistGraph, errors: &mut Vec<E
         if comp.kind == ComponentKind::ModulePort {
             continue;
         }
-        let topology = dc_topology(&comp.kind);
+        let topology = dc_topology(comp);
         for pin in component_definition(&comp.kind).pins {
             if let Some(net) = graph.get_net(&comp.id, pin.name) {
                 net_pins
@@ -556,7 +587,7 @@ fn check_structure(circuit: &CircuitIR, graph: &NetlistGraph, errors: &mut Vec<E
                     .or_default()
                     .push(format!("{}.{}", comp.id, pin.name));
                 dc.find(net);
-                if topology.opaque {
+                if topology.opaque || topology.grounded_pins.contains(&pin.name) {
                     grounded.push(net);
                 }
             }
@@ -634,39 +665,45 @@ fn check_structure(circuit: &CircuitIR, graph: &NetlistGraph, errors: &mut Vec<E
         }
     }
 
-    if net_pins.contains_key(&NetId::GROUND) {
-        for net in grounded {
-            dc.union(net, NetId::GROUND);
+    let has_ground = net_pins.contains_key(&NetId::GROUND);
+    for net in grounded {
+        dc.union(net, NetId::GROUND);
+    }
+    let ground_root = dc.find(NetId::GROUND);
+    let mut floating: BTreeMap<NetId, Vec<NetId>> = BTreeMap::new();
+    for net in net_pins.keys().copied().collect::<Vec<_>>() {
+        let root = dc.find(net);
+        if root != ground_root {
+            floating.entry(root).or_default().push(net);
         }
-        let ground_root = dc.find(NetId::GROUND);
-        let mut floating: BTreeMap<NetId, Vec<NetId>> = BTreeMap::new();
-        for net in net_pins.keys().copied().collect::<Vec<_>>() {
-            let root = dc.find(net);
-            if root != ground_root {
-                floating.entry(root).or_default().push(net);
-            }
-        }
-        for nets in floating.values() {
-            let described = nets
-                .iter()
-                .map(|net| describe_net(circuit, graph, *net, &net_pins[net]))
-                .collect::<Vec<_>>();
-            let subject = if described.len() == 1 {
-                format!("{} is", described[0])
-            } else {
-                format!("{} are", described.join("; "))
-            };
-            let first_pin = &net_pins[&nets[0]][0];
-            errors.push(ErcDiagnostic {
-                code: "KES-E010".to_string(),
-                severity: copy_severity(&solvability),
-                message: format!(
-                    "No DC path to ground: {subject} connected to the rest of the circuit only through capacitors, current sources, MOSFET gates or controlled-source inputs, so its DC voltage is undefined (Ngspice either fails with a singular matrix or returns an arbitrary pseudo-transient value). Add a DC path such as a large resistor to GND, or for a transient-only integrator use `simulate tran ... uic` or `initial V(net) = ...`."
-                ),
-                component: first_pin.split('.').next().map(str::to_string),
-                pin: Some(graph.get_net_name(nets[0])),
-            });
-        }
+    }
+    for nets in floating.values() {
+        let described = nets
+            .iter()
+            .map(|net| describe_net(circuit, graph, *net, &net_pins[net]))
+            .collect::<Vec<_>>();
+        let subject = if described.len() == 1 {
+            format!("{} is", described[0])
+        } else {
+            format!("{} are", described.join("; "))
+        };
+        let first_pin = &net_pins[&nets[0]][0];
+        let message = if has_ground {
+            format!(
+                "No DC path to ground: {subject} connected to the rest of the circuit only through capacitors, current sources, MOSFET gates, op-amp inputs or controlled-source inputs, so its DC voltage is undefined (Ngspice either fails with a singular matrix or returns an arbitrary pseudo-transient value). Add a DC path such as a large resistor to GND, or for a transient-only integrator use `simulate tran ... uic` or `initial V(net) = ...`."
+            )
+        } else {
+            format!(
+                "No DC path to ground: {subject} not connected to any ground reference (the circuit has no connected GND net), so its DC voltage is undefined (Ngspice either fails with a singular matrix or returns an arbitrary pseudo-transient value). Connect a reference node to `net GND`."
+            )
+        };
+        errors.push(ErcDiagnostic {
+            code: "KES-E010".to_string(),
+            severity: copy_severity(&solvability),
+            message,
+            component: first_pin.split('.').next().map(str::to_string),
+            pin: Some(graph.get_net_name(nets[0])),
+        });
     }
 
     // Module ports are virtual aliases; naming them explains the usual cause

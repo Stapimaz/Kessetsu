@@ -1598,7 +1598,7 @@ pub fn ast_to_ir_with_resources(
                     return Err(semantic_error(
                         "KES-C006",
                         format!(
-                            "unsupported assertion metric '{}'; expected value, min, max, peak, pk2pk, p2p, vpp, average, avg, rms, gain, gain_at, lower_cutoff, upper_cutoff, bandwidth, cutoff, frequency, freq, period, duty_cycle, duty, phase, output_power, dissipation, efficiency, thd, clipping, rise_time, fall_time, settling_time, overshoot or energy",
+                            "unsupported assertion metric '{}'; expected value, min, max, peak, pk2pk, p2p, vpp, average, avg, rms, gain, gain_at, lower_cutoff, upper_cutoff, bandwidth, cutoff, frequency, freq, period, duty_cycle, duty, phase, output_power, dissipation, efficiency, impedance, supply_power, thd, clipping, rise_time, fall_time, settling_time, overshoot or energy",
                             assert.metric
                         ),
                         None,

@@ -735,3 +735,201 @@ fn every_repository_example_has_an_explicit_cli_check_and_compile_outcome() {
             .any(|diagnostic| diagnostic["code"] == "KES-E003")
     );
 }
+
+#[test]
+fn render_and_export_support_bench_composition_and_reject_module_only_empty_outputs() {
+    let workspace = TestWorkspace::new("render-export-bench");
+    let bench_src = "\
+dut Divider
+net GND
+net IN
+net OUT
+source VIN 10V
+resistor RLOAD 10k
+use Divider U1
+connect VIN.plus to IN
+connect VIN.minus to GND
+connect U1.in to IN
+connect U1.out to OUT
+connect U1.gnd to GND
+connect RLOAD.p1 to OUT
+connect RLOAD.p2 to GND
+simulate op
+assert value(V(OUT)) > 4.5V
+";
+    let design_src = "\
+module Divider(in, out, gnd) {
+  resistor R1 1k
+  resistor R2 1k
+  connect R1.p1 to in
+  connect R1.p2 to out
+  connect R2.p1 to out
+  connect R2.p2 to gnd
+}
+";
+    let cheat_design_src = "\
+module Divider(in, out, gnd) {
+  source VFAKE 5V
+  resistor R1 1k
+  connect VFAKE.plus to out
+  connect VFAKE.minus to gnd
+  connect R1.p1 to in
+  connect R1.p2 to gnd
+}
+";
+    let bench = workspace.write("bench.kess", bench_src);
+    let design = workspace.write("design.kess", design_src);
+    let cheat = workspace.write("cheat.kess", cheat_design_src);
+    let bench_arg = path_argument(&bench);
+    let design_arg = path_argument(&design);
+    let cheat_arg = path_argument(&cheat);
+    let bench_sha = kessetsu_core::bench::compose_bench(bench_src, design_src)
+        .expect("bench composes")
+        .bench_sha256;
+
+    // Without --bench, rendering or exporting a module-only design must fail with KES-X020
+    // instead of writing a blank PNG or empty LTspice schematic.
+    let blank_png = workspace.path().join("blank.png");
+    let blank_png_arg = path_argument(&blank_png);
+    let empty_render = workspace.run_cli(&[
+        "render",
+        &design_arg,
+        "-o",
+        &blank_png_arg,
+        "--format",
+        "json",
+    ]);
+    assert_eq!(empty_render.status.code(), Some(2));
+    let empty_render_json: Value = serde_json::from_slice(&empty_render.stdout).unwrap();
+    assert_eq!(empty_render_json["status"], "error");
+    assert_eq!(empty_render_json["diagnostics"][0]["code"], "KES-X020");
+    assert!(
+        empty_render_json["diagnostics"][0]["message"]
+            .as_str()
+            .unwrap()
+            .contains("--bench")
+    );
+    assert!(!blank_png.exists(), "must not create blank PNG");
+
+    let empty_asc = workspace.path().join("empty.asc");
+    let empty_asc_arg = path_argument(&empty_asc);
+    let empty_export = workspace.run_cli(&[
+        "export",
+        &design_arg,
+        "--target",
+        "ltspice",
+        "-o",
+        &empty_asc_arg,
+        "--format",
+        "json",
+    ]);
+    assert_eq!(empty_export.status.code(), Some(2));
+    let empty_export_json: Value = serde_json::from_slice(&empty_export.stdout).unwrap();
+    assert_eq!(empty_export_json["diagnostics"][0]["code"], "KES-X020");
+    assert!(!empty_asc.exists(), "must not create empty .asc");
+
+    // With --bench and matching --bench-sha256, render and export produce full artifacts.
+    let bench_png = workspace.path().join("composed.png");
+    let bench_png_arg = path_argument(&bench_png);
+    let rendered = workspace.run_cli(&[
+        "render",
+        &design_arg,
+        "--bench",
+        &bench_arg,
+        "--bench-sha256",
+        &bench_sha,
+        "-o",
+        &bench_png_arg,
+        "--format",
+        "json",
+    ]);
+    assert_eq!(
+        rendered.status.code(),
+        Some(0),
+        "{}",
+        String::from_utf8_lossy(&rendered.stdout)
+    );
+    assert!(bench_png.is_file());
+    assert_eq!(&fs::read(&bench_png).unwrap()[..8], b"\x89PNG\r\n\x1a\n");
+    let rendered_json: Value = serde_json::from_slice(&rendered.stdout).unwrap();
+    assert_eq!(rendered_json["requirements"]["hash_pinned"], true);
+    assert_eq!(
+        rendered_json["requirements"]["schema_version"],
+        "kessetsu.bench.v1"
+    );
+
+    let bench_asc = workspace.path().join("composed.asc");
+    let bench_asc_arg = path_argument(&bench_asc);
+    let exported = workspace.run_cli(&[
+        "export",
+        &design_arg,
+        "--bench",
+        &bench_arg,
+        "--bench-sha256",
+        &bench_sha,
+        "--target",
+        "ltspice",
+        "-o",
+        &bench_asc_arg,
+        "--format",
+        "json",
+    ]);
+    assert_eq!(
+        exported.status.code(),
+        Some(0),
+        "{}",
+        String::from_utf8_lossy(&exported.stdout)
+    );
+    let asc_text = fs::read_to_string(&bench_asc).unwrap();
+    assert!(
+        asc_text.contains("U1_R1") && asc_text.contains("U1_R2"),
+        "{asc_text}"
+    );
+
+    // Hash mismatch fails closed with KES-B003 before writing any file.
+    let bad_png = workspace.path().join("bad-hash.png");
+    let bad_png_arg = path_argument(&bad_png);
+    let mismatch = workspace.run_cli(&[
+        "render",
+        &design_arg,
+        "--bench",
+        &bench_arg,
+        "--bench-sha256",
+        &"0".repeat(64),
+        "-o",
+        &bad_png_arg,
+        "--format",
+        "json",
+    ]);
+    assert_eq!(mismatch.status.code(), Some(1));
+    let mismatch_json: Value = serde_json::from_slice(&mismatch.stdout).unwrap();
+    assert_eq!(mismatch_json["diagnostics"][0]["code"], "KES-B003");
+    assert!(!bad_png.exists());
+
+    // DUT policy violations are also enforced during render/export --bench.
+    let cheat_asc = workspace.path().join("cheat.asc");
+    let cheat_asc_arg = path_argument(&cheat_asc);
+    let blocked = workspace.run_cli(&[
+        "export",
+        &cheat_arg,
+        "--bench",
+        &bench_arg,
+        "--target",
+        "ltspice",
+        "-o",
+        &cheat_asc_arg,
+        "--format",
+        "json",
+    ]);
+    assert_eq!(blocked.status.code(), Some(1));
+    let blocked_json: Value = serde_json::from_slice(&blocked.stdout).unwrap();
+    assert!(
+        blocked_json["diagnostics"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .any(|d| d["code"] == "KES-B002"),
+        "{blocked_json}"
+    );
+    assert!(!cheat_asc.exists());
+}

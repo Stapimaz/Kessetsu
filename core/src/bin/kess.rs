@@ -401,6 +401,14 @@ struct RenderCommand {
     #[arg(long, value_enum, default_value_t = Background::White)]
     background: Background,
 
+    /// Compose the design's modules inside a human-owned bench (.kess with a `dut` line)
+    #[arg(long)]
+    bench: Option<PathBuf>,
+
+    /// Require the bench file to match this SHA-256 digest
+    #[arg(long, requires = "bench")]
+    bench_sha256: Option<String>,
+
     /// Allow overwriting an existing output file
     #[arg(long)]
     force: bool,
@@ -417,6 +425,14 @@ struct ExportCommand {
     /// Output path; defaults to the source basename and target extension
     #[arg(short, long)]
     output: Option<PathBuf>,
+
+    /// Compose the design's modules inside a human-owned bench (.kess with a `dut` line)
+    #[arg(long)]
+    bench: Option<PathBuf>,
+
+    /// Require the bench file to match this SHA-256 digest
+    #[arg(long, requires = "bench")]
+    bench_sha256: Option<String>,
 
     /// Allow overwriting an existing output file
     #[arg(long)]
@@ -922,32 +938,35 @@ fn run(cli: Cli) -> i32 {
         source
     };
 
-    let bench = match &cli.command {
-        Commands::Test(test) => match load_bench(test, &source) {
-            Ok(bench) => bench,
-            Err(diagnostics) => {
-                let mut diagnostics = diagnostics.into_iter();
-                let mut report = CompileReport::failure(
-                    diagnostics
-                        .next()
-                        .expect("bench failures carry a diagnostic"),
-                );
-                report.diagnostics.extend(diagnostics);
-                let exit_code = compile_failure_exit_code(&report);
-                emit(
-                    &cli.format,
-                    command,
-                    &includes,
-                    "error",
-                    report,
-                    None,
-                    None,
-                    None,
-                );
-                return exit_code;
-            }
-        },
-        _ => None,
+    let (bench_path, bench_sha256) = match &cli.command {
+        Commands::Test(test) => (test.bench.as_deref(), test.bench_sha256.as_deref()),
+        Commands::Render(render) => (render.bench.as_deref(), render.bench_sha256.as_deref()),
+        Commands::Export(export) => (export.bench.as_deref(), export.bench_sha256.as_deref()),
+        _ => (None, None),
+    };
+    let bench = match load_bench(bench_path, bench_sha256, &source) {
+        Ok(bench) => bench,
+        Err(diagnostics) => {
+            let mut diagnostics = diagnostics.into_iter();
+            let mut report = CompileReport::failure(
+                diagnostics
+                    .next()
+                    .expect("bench failures carry a diagnostic"),
+            );
+            report.diagnostics.extend(diagnostics);
+            let exit_code = compile_failure_exit_code(&report);
+            emit(
+                &cli.format,
+                command,
+                &includes,
+                "error",
+                report,
+                None,
+                None,
+                None,
+            );
+            return exit_code;
+        }
     };
     let source = match &bench {
         Some(bench) => bench.source.clone(),
@@ -981,12 +1000,18 @@ fn run(cli: Cli) -> i32 {
         };
     let mut report = compile_source_with_inputs(&source, options, &inputs, &external_resources);
     if let Some(bench) = &bench {
-        if !report.has_errors()
-            && let Some(circuit) = report.ir.as_ref()
-        {
+        let has_non_schematic_errors = report.diagnostics.iter().any(|diagnostic| {
+            diagnostic.severity == DiagnosticSeverity::Error
+                && diagnostic.stage != DiagnosticStage::Schematic
+        });
+        if !has_non_schematic_errors && let Some(circuit) = report.ir.as_ref() {
             let violations = bench.check_policies(circuit);
             if !violations.is_empty() {
                 report.spice_netlist = None;
+                report.schematic = None;
+                report.schematic_svg = None;
+                report.kicad_sch = None;
+                report.layout = None;
                 report.diagnostics.extend(violations);
             }
         }
@@ -1026,7 +1051,7 @@ fn run(cli: Cli) -> i32 {
                 .ir
                 .as_ref()
                 .map_or(0, |circuit| circuit.assertions.len()),
-            hash_pinned: matches!(&cli.command, Commands::Test(test) if test.bench_sha256.is_some()),
+            hash_pinned: bench_sha256.is_some(),
             design_sha256: Some(bench.design_sha256.clone()),
             dut_modules: bench
                 .policies
@@ -1112,7 +1137,9 @@ fn run(cli: Cli) -> i32 {
             &includes,
             source_path,
             source_is_stdin,
+            &source,
             report,
+            requirements,
             render_format,
             render.output.clone(),
             render.force,
@@ -1129,7 +1156,9 @@ fn run(cli: Cli) -> i32 {
             &includes,
             source_path,
             source_is_stdin,
+            &source,
             report,
+            requirements,
             export.target.into(),
             export.output.clone(),
             export.force,
@@ -1695,10 +1724,11 @@ fn attach_external_requirements(
 
 /// Reads and composes `--bench` with the (already SPICE-converted) design.
 fn load_bench(
-    command: &TestCommand,
+    bench_path: Option<&Path>,
+    bench_sha256: Option<&str>,
     design: &str,
 ) -> Result<Option<kessetsu_core::bench::BenchComposition>, Vec<Diagnostic>> {
-    let Some(path) = command.bench.as_deref() else {
+    let Some(path) = bench_path else {
         return Ok(None);
     };
     let text = fs::read_to_string(path).map_err(|error| {
@@ -1713,7 +1743,7 @@ fn load_bench(
         )]
     })?;
     let composition = kessetsu_core::bench::compose_bench(&text, design)?;
-    if let Some(expected) = command.bench_sha256.as_deref() {
+    if let Some(expected) = bench_sha256 {
         let expected = normalize_sha256(expected).map_err(|message| {
             vec![diagnostic(
                 "KES-B003",
@@ -1824,12 +1854,56 @@ fn run_artifact_command(
     includes: &BTreeSet<Include>,
     source_path: &Path,
     source_is_stdin: bool,
+    source: &str,
     mut report: CompileReport,
+    requirements: Option<JsonRequirements>,
     artifact_format: ExportFormat,
     requested_path: Option<PathBuf>,
     force: bool,
     options: ExportOptions,
 ) -> i32 {
+    let has_physical_components = report.ir.as_ref().is_some_and(|ir| {
+        ir.components
+            .iter()
+            .any(|component| component.kind != kessetsu_core::ir::ComponentKind::ModulePort)
+    });
+    if !has_physical_components {
+        let defined_modules: Vec<String> = parse_program(source)
+            .map(|program| program.modules.into_iter().map(|m| m.name).collect())
+            .unwrap_or_default();
+        let message = if defined_modules.is_empty() {
+            format!(
+                "Cannot {command} an empty circuit: the source instantiates no components. Add circuit components, instantiate a module with `use`, or pass `--bench <bench.kess>`."
+            )
+        } else {
+            format!(
+                "Cannot {command} a module-only design ({}): no components are instantiated at the top level. Pass `--bench <bench.kess>` to compose the module inside a test bench, or instantiate it with `use {} <Name>`.",
+                defined_modules.join(", "),
+                defined_modules[0]
+            )
+        };
+        report.spice_netlist = None;
+        report.schematic = None;
+        report.schematic_svg = None;
+        report.kicad_sch = None;
+        report.layout = None;
+        report
+            .diagnostics
+            .push(diagnostic("KES-X020", DiagnosticStage::Schematic, message));
+        emit_with_requirements(
+            output_format,
+            command,
+            includes,
+            "error",
+            report,
+            None,
+            None,
+            None,
+            requirements,
+        );
+        return 2;
+    }
+
     let output_path = match artifact_output_path(
         source_path,
         source_is_stdin,
@@ -1841,7 +1915,7 @@ fn run_artifact_command(
             report
                 .diagnostics
                 .push(diagnostic("KES-I006", DiagnosticStage::Io, message));
-            emit(
+            emit_with_requirements(
                 output_format,
                 command,
                 includes,
@@ -1850,6 +1924,7 @@ fn run_artifact_command(
                 None,
                 None,
                 None,
+                requirements,
             );
             return 2;
         }
@@ -1858,7 +1933,7 @@ fn run_artifact_command(
         validate_external_model_output_location(&report, source_path, &output_path, artifact_format)
     {
         report.diagnostics.push(*diagnostic);
-        emit(
+        emit_with_requirements(
             output_format,
             command,
             includes,
@@ -1867,6 +1942,7 @@ fn run_artifact_command(
             None,
             None,
             None,
+            requirements,
         );
         return 2;
     }
@@ -1879,7 +1955,7 @@ fn run_artifact_command(
                 DiagnosticStage::Schematic,
                 error.message,
             ));
-            emit(
+            emit_with_requirements(
                 output_format,
                 command,
                 includes,
@@ -1888,13 +1964,14 @@ fn run_artifact_command(
                 None,
                 None,
                 None,
+                requirements,
             );
             return 2;
         }
     };
     if let Err(diagnostic) = write_artifact(source_path, &output_path, &artifact.bytes, force) {
         report.diagnostics.push(*diagnostic);
-        emit(
+        emit_with_requirements(
             output_format,
             command,
             includes,
@@ -1903,6 +1980,7 @@ fn run_artifact_command(
             None,
             None,
             None,
+            requirements,
         );
         return 2;
     }
@@ -1922,7 +2000,14 @@ fn run_artifact_command(
         }
     } else {
         let mut output = build_json_output(
-            command, includes, "success", &report, None, None, None, None,
+            command,
+            includes,
+            "success",
+            &report,
+            None,
+            None,
+            None,
+            requirements,
         );
         output.domain_versions.export = Some(EXPORT_SCHEMA_VERSION);
         output.artifacts.push(json_export_artifact(

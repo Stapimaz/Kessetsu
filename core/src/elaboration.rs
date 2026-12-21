@@ -498,15 +498,12 @@ impl Elaborator<'_> {
                     self.expand(&effective, &child)?;
                     self.stack.pop();
                 }
-                // Module numeric assertion/analysis expressions and target
-                // qualification are a separate follow-on context slice.
-                Statement::Assert(_) | Statement::Simulate(_)
-                    if !scope.path.is_empty() && !scope.units.is_empty() =>
-                {
+                Statement::Assert(_) | Statement::Simulate(_) if !scope.path.is_empty() => {
                     return Err(format!(
-                        "Instance '{}': put analyses and assertions at the circuit root; parameterized module analysis/assertion contexts are not supported yet",
+                        "Instance '{}': put analyses and assertions at the circuit root; analyses and assertions are not allowed inside module bodies",
                         scope.label()
-                    ).into());
+                    )
+                    .into());
                 }
                 Statement::Simulate(analysis) => {
                     let mut analysis = analysis.clone();
@@ -515,16 +512,6 @@ impl Elaborator<'_> {
                         *expression = expression.qualify(&parameter_prefix);
                     }
                     self.emit(Statement::Simulate(analysis), scope)?;
-                }
-                Statement::Assert(assertion)
-                    if !scope.path.is_empty()
-                        && (assertion.threshold_expression.is_some()
-                            || !assertion.numeric_expressions.is_empty()) =>
-                {
-                    return Err(format!(
-                        "Instance '{}': put parameterized assertions at the circuit root; module assertion target qualification is not supported yet",
-                        scope.label()
-                    ).into());
                 }
                 Statement::Initial(initial) => {
                     if scope.path.is_empty() {
@@ -690,6 +677,13 @@ pub(crate) fn flatten(program: &Program) -> Result<ElaboratedProgram, Elaboratio
             ));
         }
         for statement in &module.statements {
+            if matches!(statement, Statement::Simulate(_) | Statement::Assert(_)) {
+                return Err(format!(
+                    "Module '{}': put analyses and assertions at the circuit root; analyses and assertions are not allowed inside module bodies",
+                    module.name
+                )
+                .into());
+            }
             if let Statement::Param(parameter) = statement {
                 parameter
                     .expression

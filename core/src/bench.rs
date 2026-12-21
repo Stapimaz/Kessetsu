@@ -393,6 +393,52 @@ pub fn compose_bench(bench: &str, design: &str) -> Result<BenchComposition, Vec<
             ));
         }
     }
+    let pairs = KessetsuParser::parse(Rule::program, design)
+        .map_err(|error| vec![parse_failure("design", error)])?;
+    let mut design_items = Vec::new();
+    for program in pairs {
+        for item in program.into_inner() {
+            if item.as_rule() != Rule::top_level {
+                continue;
+            }
+            let Some(inner) = item.into_inner().next() else {
+                continue;
+            };
+            if inner.as_rule() == Rule::module_decl {
+                let mut module_name = String::new();
+                for child in inner.clone().into_inner() {
+                    match child.as_rule() {
+                        Rule::ident if module_name.is_empty() => {
+                            module_name = child.as_str().to_string();
+                        }
+                        Rule::statement => {
+                            if let Some(stmt) = child.into_inner().next() {
+                                let forbidden_kind = match stmt.as_rule() {
+                                    Rule::sim_cmd => Some("simulate"),
+                                    Rule::assert_stmt => Some("assert"),
+                                    _ => None,
+                                };
+                                if let Some(kind) = forbidden_kind {
+                                    let (line, column) = stmt.as_span().start_pos().line_col();
+                                    let mut diagnostic = bench_error(
+                                        "KES-B002",
+                                        format!(
+                                            "[design] DUT policy: `{kind}` statements are forbidden inside module `{module_name}`; the bench owns all analyses and assertions"
+                                        ),
+                                        Some(line),
+                                    );
+                                    diagnostic.column = Some(column);
+                                    errors.push(diagnostic);
+                                }
+                            }
+                        }
+                        _ => {}
+                    }
+                }
+            }
+            design_items.push(inner);
+        }
+    }
     if !errors.is_empty() {
         return Err(errors);
     }
@@ -423,36 +469,26 @@ pub fn compose_bench(bench: &str, design: &str) -> Result<BenchComposition, Vec<
 
     let mut segments = Vec::new();
     let mut ignored = 0usize;
-    let pairs = KessetsuParser::parse(Rule::program, design)
-        .map_err(|error| vec![parse_failure("design", error)])?;
-    for program in pairs {
-        for item in program.into_inner() {
-            if item.as_rule() != Rule::top_level {
-                continue;
+    for inner in design_items {
+        match inner.as_rule() {
+            Rule::module_decl
+            | Rule::model_decl
+            | Rule::subcircuit_decl
+            | Rule::external_subcircuit_decl
+            | Rule::model_include => {
+                let text = inner.as_str().trim_end();
+                let lines = text.lines().count().max(1);
+                let design_start = inner.as_span().start_pos().line_col().0;
+                segments.push(Segment {
+                    composed_start: composed_line + 1,
+                    design_start,
+                    lines,
+                });
+                source.push_str(text);
+                source.push('\n');
+                composed_line += lines;
             }
-            let Some(inner) = item.into_inner().next() else {
-                continue;
-            };
-            match inner.as_rule() {
-                Rule::module_decl
-                | Rule::model_decl
-                | Rule::subcircuit_decl
-                | Rule::external_subcircuit_decl
-                | Rule::model_include => {
-                    let text = inner.as_str().trim_end();
-                    let lines = text.lines().count().max(1);
-                    let design_start = inner.as_span().start_pos().line_col().0;
-                    segments.push(Segment {
-                        composed_start: composed_line + 1,
-                        design_start,
-                        lines,
-                    });
-                    source.push_str(text);
-                    source.push('\n');
-                    composed_line += lines;
-                }
-                _ => ignored += 1,
-            }
+            _ => ignored += 1,
         }
     }
 

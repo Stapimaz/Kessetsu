@@ -414,3 +414,103 @@ RL out 0 1k
         outcome.report.diagnostics
     );
 }
+
+#[test]
+fn dut_module_embedding_simulate_or_assert_is_rejected_in_bench_and_elaboration() {
+    let simulate_cheat = "\
+module Regulator(vin, vout, gnd) {
+  resistor RS 470
+  diode DZ BZX84C5V1
+  connect RS.p1 to vin
+  connect RS.p2 to vout
+  connect DZ.p2 to vout
+  connect DZ.p1 to gnd
+  simulate tran 10us 1ms
+}
+";
+    let errors = compose_errors(ZENER_BENCH, simulate_cheat);
+    assert!(
+        errors.iter().any(|e| e.code == "KES-B002"
+            && e.message.contains("`simulate`")
+            && e.message.contains("Regulator")
+            && e.line == Some(8)),
+        "{errors:?}"
+    );
+
+    let assert_cheat = "\
+module Regulator(vin, vout, gnd) {
+  resistor RS 470
+  diode DZ BZX84C5V1
+  connect RS.p1 to vin
+  connect RS.p2 to vout
+  connect DZ.p2 to vout
+  connect DZ.p1 to gnd
+  assert value(V(vout)) > 0V
+}
+";
+    let errors = compose_errors(ZENER_BENCH, assert_cheat);
+    assert!(
+        errors.iter().any(|e| e.code == "KES-B002"
+            && e.message.contains("`assert`")
+            && e.message.contains("Regulator")
+            && e.line == Some(8)),
+        "{errors:?}"
+    );
+
+    // Even inside a nested helper module used by the DUT, simulate/assert is forbidden.
+    let nested_cheat = "\
+module Helper(a, b) {
+  resistor R1 1k
+  connect R1.p1 to a
+  connect R1.p2 to b
+  simulate op
+}
+module Regulator(vin, vout, gnd) {
+  use Helper H1
+  connect H1.a to vin
+  connect H1.b to vout
+  connect gnd to gnd
+}
+";
+    let errors = compose_errors(ZENER_BENCH, nested_cheat);
+    assert!(
+        errors
+            .iter()
+            .any(|e| e.code == "KES-B002" && e.message.contains("Helper")),
+        "{errors:?}"
+    );
+
+    // Standalone (non-bench) compilation must also reject simulate/assert inside any
+    // non-parameterized module body.
+    for body_stmt in ["simulate tran 10us 1ms", "assert value(V(OUT)) > 0V"] {
+        let standalone = format!(
+            "\
+module Block(a, b) {{
+  resistor R1 1k
+  connect R1.p1 to a
+  connect R1.p2 to b
+  {body_stmt}
+}}
+net GND
+net OUT
+source V1 5V
+use Block B1
+connect V1.plus to OUT
+connect V1.minus to GND
+connect B1.a to OUT
+connect B1.b to GND
+simulate op
+"
+        );
+        let report = compile_source(&standalone, CompileOptions::default());
+        assert!(report.has_errors(), "{body_stmt}: {:?}", report.diagnostics);
+        assert!(
+            report
+                .diagnostics
+                .iter()
+                .any(|d| d.code == "KES-C008" && d.message.contains("circuit root")),
+            "{body_stmt}: {:?}",
+            report.diagnostics
+        );
+    }
+}

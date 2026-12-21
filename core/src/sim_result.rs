@@ -162,7 +162,7 @@ fn evaluate_one(
         Some(actual),
         (!passed).then(|| {
             format!(
-                "measured {} {} threshold {}",
+                "measured {} failed {} {}",
                 format_quantity(actual, assertion.threshold.unit),
                 comparator,
                 format_quantity(assertion.threshold.value, assertion.threshold.unit)
