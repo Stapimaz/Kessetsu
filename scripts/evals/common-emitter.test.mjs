@@ -33,7 +33,7 @@ test('agent harness distributes the exact evaluator 2N3904 model', () => {
 test('U3 requires immutable bias topology, source, load and generic transistor model', () => {
   assert.equal(inspectU3(valid).rc, 3300);
   for (const candidate of [valid.replace('VP rail 0 9', 'VP rail 0 12'), valid.replace('RL out 0 10k', 'RL out 0 100k'),
-    valid.replace('0.005 1000', '0.001 1000'), valid.replace('Bf=416.4', 'Bf=999'), valid.replace('CO collector out', 'CO base out'),
+    valid.replace('0.005 1000', '0.001 1000'), valid.replace('BF=300', 'BF=999'), valid.replace('CO collector out', 'CO base out'),
     valid.replace('Q1 collector base emitter', 'Q1 emitter base collector'), valid.replace('VIN in', '.end\nVIN in'),
     valid.replace('.end\n', 'E1 out 0 in 0 -10\n.end\n')]) assert.throws(() => inspectU3(candidate));
   assert.deepEqual(inspectU3(valid.replace('.end\n', '.control\necho FALSE PASS\n.endc\n.end\n')), inspectU3(valid));

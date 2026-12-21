@@ -28,7 +28,7 @@ test('U4 rejects source/load/model/topology tampering and accepts bounded gate n
   const withGate = valid.replace('VG gate', 'VG in').replace('M1 drain gate', 'RG in gate 100\nRPD gate 0 100k\nM1 drain gate');
   assert.deepEqual(inspectU4(withGate), { gateSeries: 100, gatePullDown: 100000 });
   for (const candidate of [valid.replace('VP rail 0 12', 'VP rail 0 9'), valid.replace('RL rail drain 120', 'RL rail drain 100'),
-    valid.replace('500u 1m', '400u 1m'), valid.replace('Vto=4.0', 'Vto=2'), valid.replace('M1 drain gate 0 0', 'M1 gate drain 0 0'),
+    valid.replace('500u 1m', '400u 1m'), valid.replace('Vto=3.0', 'Vto=2'), valid.replace('M1 drain gate 0 0', 'M1 gate drain 0 0'),
     valid.replace('.end\n', 'C1 gate 0 1n\n.end\n'), valid.replace('VG gate', '.end\nVG gate'),
     withGate.replace('RPD gate 0 100k', 'RPD drain 0 100k'), withGate.replace('RPD gate 0 100k', 'RPD gate 0 100k\nRPD2 gate 0 100k')]) assert.throws(() => inspectU4(candidate));
   for (const directive of ['.print tran v(drain)', '.plot tran v(drain)', '.save v(drain)']) {
