@@ -20,10 +20,15 @@ async function moveOverPlot(page: Page, plot: ReturnType<Page['locator']>, fract
 
 async function replaceSource(page: Page, source: string) {
   await expect(page.locator('.monaco-editor')).toBeVisible();
-  await page.locator('.monaco-editor').click();
-  await page.keyboard.press('ControlOrMeta+A');
-  await page.keyboard.press('Backspace');
-  await expect(page.getByTestId('compile-success')).not.toBeVisible();
+  await expect(async () => {
+    await page.locator('.monaco-editor').click();
+    await page.keyboard.press('ControlOrMeta+A');
+    await page.keyboard.press('Backspace');
+    await expect(page.locator('.monaco-editor .view-lines')).toHaveText(/^\s*$/, {
+      timeout: 2_000,
+      useInnerText: true,
+    });
+  }).toPass({ timeout: 15_000 });
   await page.keyboard.insertText(source);
   await expect(page.getByTestId('compile-success')).toBeVisible({ timeout: 15_000 });
 }
