@@ -9,7 +9,7 @@ function Get-EdaDeviceRecords {
         if ($line -match '^\.subckt\b') { $inSubcircuit = $true; continue }
         if ($line -match '^\.ends\b') { $inSubcircuit = $false; continue }
         if ($line -match '^\.control\b') { break }
-        if ($inSubcircuit -or $line -notmatch '^[RCLDQMVIX]\S*\s') { continue }
+        if ($inSubcircuit -or $line -notmatch '^[RCLDQMVIXSEGFHJ]\S*\s') { continue }
         $tokens = @($line -split '\s+')
         if ($records.ContainsKey($tokens[0])) { throw "Duplicate EDA device: $($tokens[0])" }
         $records[$tokens[0]] = $tokens
@@ -66,9 +66,10 @@ function Assert-EdaNetlists {
         })
         if ($canonicalKey.Count -ne 1) { throw "Missing canonical SPICE device: $ref" }
         $prefix = $canonicalKey[0].Substring(0, 1)
-        # Native X symbols always namespace InstName with section-sign, including
-        # names that already begin with X (confirmed by actual LTspice netlists).
-        $ltKey = if ($prefix -eq 'X') { "$prefix$([char]0xA7)$ref" }
+        # Native X symbols (and Kessetsu CCVS/CCCS sense subcircuits) always namespace
+        # InstName with section-sign, including names that already begin with X.
+        $isCurrentControlled = $component.symbol -eq 'ccvs' -or $component.symbol -eq 'cccs'
+        $ltKey = if ($prefix -eq 'X' -or $isCurrentControlled) { "X$([char]0xA7)$ref" }
         elseif ($ref.StartsWith($prefix, [System.StringComparison]::OrdinalIgnoreCase)) {
             $ref
         } elseif ($prefix -eq 'V' -or $prefix -eq 'I') {
@@ -85,16 +86,24 @@ function Assert-EdaNetlists {
             $tailStart++
         }
         $expectedRecord = $canonical[$canonicalKey[0]]
-        $expectedTail = ($expectedRecord[(1 + $pins.Count)..($expectedRecord.Count - 1)] -join ' ')
         $actualTail = ($ltRecord[$tailStart..($ltRecord.Count - 1)] -join ' ')
-        # Canonical Ngspice emits the optional `params:` separator for X instances;
-        # LTspice removes that keyword when it generates its netlist. Parameter names,
-        # values and order must still match exactly after this one syntax normalization.
-        if ($prefix -eq 'X') {
-            $expectedTail = $expectedTail -replace '^(\S+)\s+params:\s+', '$1 '
-            $actualTail = $actualTail -replace '^(\S+)\s+params:\s+', '$1 '
+        if ($isCurrentControlled) {
+            $expectedSubckt = "KESSETSU_$($component.symbol.ToUpperInvariant())_$ref"
+            if ($actualTail -ine $expectedSubckt) { throw "LTspice current-controlled subcircuit changed: $ref" }
+        } else {
+            $expectedTail = ($expectedRecord[(1 + $pins.Count)..($expectedRecord.Count - 1)] -join ' ')
+            # Canonical Ngspice emits the optional `params:` separator for X instances;
+            # LTspice removes that keyword when it generates its netlist. Parameter names,
+            # values and order must still match exactly after this one syntax normalization.
+            if ($prefix -eq 'X') {
+                $expectedTail = $expectedTail -replace '^(\S+)\s+params:\s+', '$1 '
+                $actualTail = $actualTail -replace '^(\S+)\s+params:\s+', '$1 '
+            }
+            if ($actualTail -ine $expectedTail) { throw "LTspice value/model/stimulus changed: $ref" }
         }
-        if ($actualTail -ine $expectedTail) { throw "LTspice value/model/stimulus changed: $ref" }
+        $ltPinOrder = if ($component.symbol -in @('vcvs', 'vccs', 'ccvs', 'cccs')) {
+            @('p_out', 'n_out', 'ctrl_p', 'ctrl_n')
+        } else { $null }
         for ($index = 0; $index -lt $pins.Count; $index++) {
             $pin = $pins[$index]
             $number = [string]($index + 1)
@@ -109,7 +118,8 @@ function Assert-EdaNetlists {
             $key = "${ref}:$number"
             if (-not $kiPins.ContainsKey($key)) { throw "KiCad lost pin: $key" }
             $expectedNet = [string]$pin.net
-            $kiNet = $kiPins[$key]; $ltNet = $ltRecord[1 + $index]
+            $ltIndex = if ($null -ne $ltPinOrder) { [Array]::IndexOf($ltPinOrder, [string]$pin.name) } else { $index }
+            $kiNet = $kiPins[$key]; $ltNet = $ltRecord[1 + $ltIndex]
             foreach ($mapping in @(
                 @{Label='KiCad'; Forward=$kiForward; Reverse=$kiReverse; Actual=$kiNet},
                 @{Label='LTspice'; Forward=$ltForward; Reverse=$ltReverse; Actual=$ltNet}
@@ -125,9 +135,9 @@ function Assert-EdaNetlists {
         }
     }
     if ($kiPins.Count -ne $pinCount) { throw 'KiCad netlist has extra pins.' }
-    $analyses = @([regex]::Matches($SpiceText, '(?m)^(?:ac|tran|op|dc)\b[^\r\n]*'))
+    $analyses = @([regex]::Matches($SpiceText, '(?m)^\.?(?:ac|tran|op|dc)\b[^\r\n]*'))
     for ($index = 0; $index -lt $analyses.Count; $index++) {
-        $command = $analyses[$index].Value
+        $command = $analyses[$index].Value.TrimStart('.')
         if ($command -match '^dc ([IV])_(\S+) ') {
             $prefix = $Matches[1]; $ref = $Matches[2]
             $ltSource = if ($ref.StartsWith($prefix, [System.StringComparison]::OrdinalIgnoreCase)) {

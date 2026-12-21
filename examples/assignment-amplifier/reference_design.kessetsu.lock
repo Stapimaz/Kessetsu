@@ -10,10 +10,10 @@
       },
       "source": "Builtin",
       "provenance": {
-        "source": "Kessetsu built-in model registry",
-        "license": "legacy-provenance",
-        "version": "1.0.0",
-        "content_hash": "sha256:448aaceae0cea9304da542784d9a86c8ad1d82b45447df9f866be9121d6ec49b",
+        "source": "Kessetsu datasheet-anchored approximation (not a manufacturer model)",
+        "license": "Apache-2.0",
+        "version": "2.0.0",
+        "content_hash": "sha256:26114ee031252f011fa58098e74784c202a92f2e80b6a4f71a726f0e177e6fbe",
         "simulator": "ngspice-35+"
       }
     },

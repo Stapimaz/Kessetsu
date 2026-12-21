@@ -189,8 +189,8 @@ simulate op
     )
     .expect("LTspice export should succeed");
     assert!(
-        ltspice.contains("!KK1 L1 L2 0.99"),
-        "LTspice ASC should contain !KK1 directive: {ltspice}"
+        ltspice.contains("!K1 L1 L2 0.99"),
+        "LTspice ASC should contain !K1 directive: {ltspice}"
     );
 
     // Valid 3-winding transformer (multi-winding expansion)

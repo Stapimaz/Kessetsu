@@ -125,3 +125,7 @@ assert impedance(V(OUT2), I(VT), 1kHz) <= 2
 // a Darlington or bootstrapped driver stage, which this assignment does not require.
 assert max(V(OUT3), 10ms, 20ms) >= 8V
 assert min(V(OUT3), 10ms, 20ms) <= -8V
+
+// Quiescent DC output offset (operating point): keeps DC current out of the 8 ohm speaker.
+assert value(V(OUT)) > -250mV
+assert value(V(OUT)) < 250mV

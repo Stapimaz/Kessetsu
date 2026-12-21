@@ -29,6 +29,7 @@ in → CE stage → CE stage → emitter follower → class AB output → 8 Ω s
 | Input impedance | ≥ 2 kΩ | `impedance(V(IN),I(VIN),1kHz)` |
 | Output impedance | ≤ 2 Ω | Second instance, input grounded, 1 V test source into the output |
 | Output swing when overdriven | ≥ +8 V and ≤ −8 V into 8 Ω | Third instance with a 40 mV input |
+| Quiescent DC output offset | Within ±250 mV | `value(V(OUT))` (operating point) |
 
 The upper gain bound keeps the rated test point consistent: at 6 mV in, a gain of 1000–1300
 produces 2.2–3.8 W, which the 10 W consumption limit can accommodate.
@@ -49,10 +50,10 @@ With an AI agent connected through `kess mcp`, give it this README and `bench.ke
 write `design.kess`, and let it call `kessetsu_test` with `bench_path` set to `bench.kess`.
 It can iterate as often as it likes; it cannot change the bench.
 
-The reference design passes all eleven checks (gain ≈ 1140, 2.7 W at 1.1 % THD, 8.8 W
-consumption, Zin ≈ 21 kΩ, Zout ≈ 1.9 Ω, swing +9.4/−8.6 V). It uses DC-coupled stages 2–4,
-a VBE-multiplier bias (≈ 19 mA quiescent) and a bootstrapped pull-down so the PNP output
-transistor can be driven hard.
+The reference design passes all thirteen checks (gain ≈ 1150, 2.7 W at 1.1 % THD, 8.8 W
+consumption, Zin ≈ 21 kΩ, Zout ≈ 1.9 Ω, swing +9.4/−8.6 V, DC offset ≈ +18 mV). It uses
+DC-coupled stages 2–4, a VBE-multiplier bias (≈ 19 mA quiescent) and a bootstrapped pull-down
+so the PNP output transistor can be driven hard.
 
 ## What a PASS does and does not mean
 

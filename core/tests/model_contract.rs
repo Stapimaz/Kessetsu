@@ -545,7 +545,7 @@ connect U1.in_p to GND\nconnect U1.in_n to OOUT\nconnect U1.vcc to VDD\nconnect 
 }
 
 #[test]
-fn builtin_diodes_and_default_model_run_with_versioned_legacy_provenance() {
+fn builtin_diodes_and_default_model_run_with_clean_room_provenance() {
     let source = include_str!("fixtures/models/builtin_diodes.kess");
     let report = compile_source(source, CompileOptions::default());
     assert!(!report.has_errors(), "{:?}", report.diagnostics);
@@ -556,8 +556,13 @@ fn builtin_diodes_and_default_model_run_with_versioned_legacy_provenance() {
     let circuit = report.ir.expect("valid diode circuit should reach IR");
     assert_eq!(circuit.model_manifest.models.len(), 2);
     for model in &circuit.model_manifest.models {
-        assert_eq!(model.provenance.version, "1.0.1");
-        assert_eq!(model.provenance.license, "legacy-provenance");
+        assert_eq!(model.provenance.version, "2.0.0");
+        assert_eq!(model.provenance.license, "Apache-2.0");
+        assert!(
+            model.provenance.source.contains("not a manufacturer model"),
+            "{:?}",
+            model.provenance
+        );
         assert_eq!(model.source, ModelSource::Builtin);
         assert!(model.provenance.content_hash.starts_with("sha256:"));
     }

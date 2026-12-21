@@ -1,0 +1,171 @@
+// Four-stage discrete audio amplifier (browser-ready single-file showcase).
+// CE (BC547) -> CE VAS (BC547) -> complementary emitter-follower drivers (BD139/BD140)
+// -> class AB output stage (TIP31C/TIP32C) with VBE-multiplier bias (BC547),
+// +/-15 V supplies, 8 ohm speaker load.
+// Uses clean-room datasheet-anchored built-in models (not manufacturer models);
+// simulated performance at 27 C does not cover part spread, thermal runaway or SOA.
+
+module Amplifier(in, out, vcc, vee, gnd) {
+  net B1
+  net C1
+  net E1
+  net E1B
+  net B2
+  net E2
+  net E2B
+  net NB
+  net PB
+  net VB5
+  net DN
+  net DP
+  net EN
+  net EP
+
+  // Stage 1: common-emitter voltage gain (BC547), partially bypassed emitter.
+  capacitor CIN 22uF
+  resistor R1 47k
+  resistor R2 8.2k
+  transistor Q1 npn BC547
+  resistor RC1 6.8k
+  resistor RE1A 56
+  resistor RE1B 1.5k
+  capacitor CE1 1000uF
+  connect CIN.p1 to in
+  connect CIN.p2 to B1
+  connect R1.p1 to vcc
+  connect R1.p2 to B1
+  connect R2.p1 to B1
+  connect R2.p2 to gnd
+  connect Q1.b to B1
+  connect Q1.c to C1
+  connect Q1.e to E1
+  connect RC1.p1 to vcc
+  connect RC1.p2 to C1
+  connect RE1A.p1 to E1
+  connect RE1A.p2 to E1B
+  connect RE1B.p1 to E1B
+  connect RE1B.p2 to gnd
+  connect CE1.p1 to E1B
+  connect CE1.p2 to gnd
+
+  // Stage 2: voltage-amplifier stage (BC547) driving the class-AB bias spreader.
+  capacitor C12 22uF
+  resistor R3 22k
+  resistor R4 4.75k
+  transistor Q2 npn BC547
+  resistor RE2A 47
+  resistor RE2B 330
+  capacitor CE2 1000uF
+  resistor RC2 2.7k
+  connect C12.p1 to C1
+  connect C12.p2 to B2
+  connect R3.p1 to gnd
+  connect R3.p2 to B2
+  connect R4.p1 to B2
+  connect R4.p2 to vee
+  connect Q2.b to B2
+  connect Q2.c to PB
+  connect Q2.e to E2
+  connect RE2A.p1 to E2
+  connect RE2A.p2 to E2B
+  connect RE2B.p1 to E2B
+  connect RE2B.p2 to vee
+  connect CE2.p1 to E2B
+  connect CE2.p2 to vee
+  connect RC2.p1 to vcc
+  connect RC2.p2 to NB
+
+  // VBE-multiplier bias network setting ~25 mA output quiescent current.
+  transistor Q5 npn BC547
+  resistor R5 2.4k
+  resistor R6 1k
+  capacitor CB 100uF
+  connect Q5.c to NB
+  connect Q5.e to PB
+  connect Q5.b to VB5
+  connect R5.p1 to NB
+  connect R5.p2 to VB5
+  connect R6.p1 to VB5
+  connect R6.p2 to PB
+  connect CB.p1 to NB
+  connect CB.p2 to PB
+
+  // Stage 3: complementary emitter-follower drivers (BD139 / BD140).
+  transistor Q3 npn BD139
+  transistor Q4 pnp BD140
+  resistor RD1 220
+  resistor RD2 220
+  connect Q3.c to vcc
+  connect Q3.b to NB
+  connect Q3.e to DN
+  connect Q4.c to vee
+  connect Q4.b to PB
+  connect Q4.e to DP
+  connect RD1.p1 to DN
+  connect RD1.p2 to out
+  connect RD2.p1 to DP
+  connect RD2.p2 to out
+
+  // Stage 4: complementary class-AB output stage (TIP31C / TIP32C).
+  transistor Q6 npn TIP31C
+  transistor Q7 pnp TIP32C
+  resistor REN 0.33
+  resistor REP 0.33
+  connect Q6.c to vcc
+  connect Q6.b to DN
+  connect Q6.e to EN
+  connect Q7.c to vee
+  connect Q7.b to DP
+  connect Q7.e to EP
+  connect REN.p1 to EN
+  connect REN.p2 to out
+  connect REP.p1 to EP
+  connect REP.p2 to out
+}
+
+net GND
+net VCC
+net VEE
+net SRC
+net IN
+net OUT
+
+source VP 15V
+source VN 15V
+source VIN sine_ac(0V, 6mV, 1kHz, 1V)
+resistor RS 50
+resistor RL 8
+use Amplifier U1
+
+connect VP.plus to VCC
+connect VP.minus to GND
+connect VN.plus to GND
+connect VN.minus to VEE
+connect VIN.plus to SRC
+connect VIN.minus to GND
+connect RS.p1 to SRC
+connect RS.p2 to IN
+connect U1.in to IN
+connect U1.out to OUT
+connect U1.vcc to VCC
+connect U1.vee to VEE
+connect U1.gnd to GND
+connect RL.p1 to OUT
+connect RL.p2 to GND
+
+simulate op
+simulate ac dec 20 1Hz 1MHz
+simulate tran 5us 12ms
+
+// Midband gain and audio bandwidth.
+assert gain_at(V(OUT), V(IN), 1kHz) >= 1000
+assert gain_at(V(OUT), V(IN), 1kHz) <= 1300
+assert lower_cutoff(V(OUT), V(IN), 1kHz) <= 20Hz
+assert upper_cutoff(V(OUT), V(IN), 1kHz) >= 20kHz
+
+// Rated output power, harmonic distortion, supply consumption, and DC offset.
+assert output_power(V(OUT), RL, 2ms, 12ms) >= 2W
+assert thd(V(OUT), 1kHz, 2ms, 12ms, hann) < 3%
+assert supply_power(V(VCC), I(VP), V(VEE), I(VN), 2ms, 12ms) <= 10W
+assert value(V(OUT)) > -250mV
+assert value(V(OUT)) < 250mV

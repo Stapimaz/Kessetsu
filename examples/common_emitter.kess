@@ -1,11 +1,15 @@
 // Common-emitter BJT amplifier with divider bias, coupling capacitors and emitter bypass.
+// Q1 (2N3904) is biased in the active region (I_C ~ 1.4 mA, V_CE ~ 5.2 V) for midband AC gain.
+net IN
+net OUT
+
 source Vcc 12V
-source Vin 1V
+source Vin sine_ac(0V, 10mV, 1kHz, 1V)
 transistor Q1 2N3904
-resistor R1 10k
-resistor R2 2.2k
-resistor Rc 1k
-resistor Re 100
+resistor R1 47k
+resistor R2 10k
+resistor Rc 3.9k
+resistor Re 1k
 resistor Rload 10k
 capacitor Cin 10uF
 capacitor Cout 10uF
@@ -14,9 +18,17 @@ capacitor Ce 100uF
 connect Vcc.plus, R1.p1 to Rc.p1
 connect Vcc.minus, R2.p2, Re.p2, Ce.p2, Vin.minus to Rload.p2
 connect R1.p2, R2.p1, Q1.b to Cin.p2
-connect Vin.plus to Cin.p1
+connect Vin.plus, Cin.p1 to IN
 connect Rc.p2, Q1.c to Cout.p1
-connect Cout.p2 to Rload.p1
+connect Cout.p2, Rload.p1 to OUT
 connect Q1.e, Re.p1 to Ce.p1
 
 simulate op
+simulate ac dec 20 10Hz 1MHz
+
+// Q1 sits cleanly in the active region (neither cut off nor saturated).
+assert value(V(Q1.c, Q1.e)) > 4V
+assert value(V(Q1.c, Q1.e)) < 7V
+
+// Midband small-signal AC voltage gain at 1 kHz.
+assert gain_at(V(OUT), V(IN), 1kHz) > 50

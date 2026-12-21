@@ -1,3 +1,11 @@
+// SPDX-License-Identifier: Apache-2.0
+//
+// Kessetsu-authored built-in device models and subcircuit macromodels emitted
+// into generated SPICE netlists are provided under the Apache-2.0 license so
+// that user-generated netlists remain unencumbered. Built-in part-numbered
+// models are clean-room Kessetsu approximations anchored to public datasheet
+// limits, not manufacturer-supplied SPICE models.
+
 use crate::ast::{ExternalSubcircuitDecl, ModelDecl, ModelDeclKind, Program, SubcircuitDecl};
 use crate::component::component_definition;
 use crate::graph::format_spice_number;
@@ -1129,35 +1137,41 @@ fn canonical_parameters(
 
 fn builtin_models() -> Vec<ModelRef> {
     vec![
-        device_model(
+        // Clean-room Kessetsu Gummel-Poon approximations fitted to public
+        // datasheet anchors (hFE ranges, VBE(on), VCE(sat), and junction
+        // capacitance limits). They carry common part names for convenience
+        // but are not manufacturer models: full fT curves, thermal behavior,
+        // noise, and safe-operating-area ratings are not modeled or enforced.
+        datasheet_anchored_model_versioned(
             "2N3904",
             ComponentKind::BJT(BJTPolarity::NPN),
-            ".model 2N3904 NPN (Is=6.734f Xti=3 Eg=1.11 Vaf=74.03 Bf=416.4 Ne=1.259 Ise=6.734f Ikf=66.78m Xtb=1.5 Br=.7371 Nc=2 Isc=0 Ikr=0 Rc=1 Cjc=3.638p Mjc=.3085 Vjc=.75 Fc=.5 Cje=4.493p Mje=.2593 Vje=.75 Tr=239.5n Tf=301.2p Itf=.4 Vtf=4 Xtf=2 Rb=10)",
+            ".model 2N3904 NPN (IS=1e-14 BF=300 NF=1 VAF=80 IKF=0.08 ISE=1.5e-14 NE=1.3 BR=4 NR=1 IKR=0.05 RB=10 RE=0.5 RC=1 CJE=8p VJE=0.75 MJE=0.33 CJC=4p VJC=0.75 MJC=0.33 TF=0.4n TR=150n XTB=1.5 EG=1.11 XTI=3)",
+            "2.0.0",
         ),
-        device_model(
+        datasheet_anchored_model_versioned(
             "2N3906",
             ComponentKind::BJT(BJTPolarity::PNP),
-            ".model 2N3906 PNP (Is=1.41f Xti=3 Eg=1.11 Vaf=18.7 Bf=227.3 Ne=1.5 Ise=0 Ikf=80m Xtb=1.5 Br=4.977 Nc=2 Isc=0 Ikr=0 Rc=2.5 Cjc=9.728p Mjc=.5776 Vjc=.75 Fc=.5 Cje=8.063p Mje=.3677 Vje=.75 Tr=33.42n Tf=179.3p Itf=.4 Vtf=4 Xtf=6 Rb=10)",
+            ".model 2N3906 PNP (IS=1e-14 BF=220 NF=1 VAF=50 IKF=0.08 ISE=1e-14 NE=1.5 BR=4 NR=1 IKR=0.05 RB=10 RE=0.5 RC=1.5 CJE=10p VJE=0.75 MJE=0.33 CJC=4.5p VJC=0.75 MJC=0.33 TF=0.5n TR=100n XTB=1.5 EG=1.11 XTI=3)",
+            "2.0.0",
         ),
-        device_model(
+        datasheet_anchored_model_versioned(
             "2N2222",
             ComponentKind::BJT(BJTPolarity::NPN),
-            ".model 2N2222 NPN (Is=14.34f Xti=3 Eg=1.11 Vaf=74.03 Bf=255.9 Ne=1.307 Ise=14.34f Ikf=.2847 Xtb=1.5 Br=6.092 Nc=2 Isc=0 Ikr=0 Rc=1 Cjc=7.306p Mjc=.3416 Vjc=.75 Fc=.5 Cje=22.01p Mje=.377 Vje=.75 Tr=46.91n Tf=411.1p Itf=.6 Vtf=1.7 Xtf=3 Rb=10)",
+            ".model 2N2222 NPN (IS=2e-14 BF=220 NF=1 VAF=100 IKF=0.3 ISE=2e-14 NE=1.5 BR=5 NR=1 IKR=0.1 RB=10 RE=0.2 RC=0.5 CJE=25p VJE=0.75 MJE=0.33 CJC=8p VJC=0.75 MJC=0.33 TF=0.5n TR=100n XTB=1.5 EG=1.11 XTI=3)",
+            "2.0.0",
         ),
-        device_model(
+        datasheet_anchored_model_versioned(
             "BC547",
             ComponentKind::BJT(BJTPolarity::NPN),
-            ".model BC547 NPN (IS=1.8e-14 BF=400 NF=0.9955 VAF=80 IKF=0.14 ISE=5e-14 NE=1.46 BR=35.5 NR=1.005 VAR=12.5 IKR=0.03 ISC=1.72e-13 NC=1.27 RB=0.56 RE=0.6 RC=0.25 CJE=13p VJE=0.75 MJE=0.33 CJC=4p VJC=0.54 MJC=0.38 TF=0.64n TR=50n)",
+            ".model BC547 NPN (IS=2e-14 BF=350 NF=1 VAF=80 IKF=0.12 ISE=2e-14 NE=1.5 BR=5 NR=1 IKR=0.05 RB=10 RE=0.5 RC=0.5 CJE=12p VJE=0.75 MJE=0.33 CJC=4p VJC=0.6 MJC=0.33 TF=0.5n TR=80n XTB=1.5 EG=1.11 XTI=3)",
+            "2.0.0",
         ),
-        device_model(
+        datasheet_anchored_model_versioned(
             "BC557",
             ComponentKind::BJT(BJTPolarity::PNP),
-            ".model BC557 PNP (IS=1.05e-14 BF=330 NF=0.9908 VAF=38.3 IKF=0.1 ISE=5.03e-14 NE=1.529 BR=11.1 NR=1.003 VAR=20 IKR=0.047 ISC=1e-13 NC=1.2 RB=0.6 RE=0.6 RC=0.3 CJE=12p VJE=0.65 MJE=0.33 CJC=6p VJC=0.55 MJC=0.4 TF=0.6n TR=55n)",
+            ".model BC557 PNP (IS=1.5e-14 BF=320 NF=1 VAF=50 IKF=0.1 ISE=2e-14 NE=1.5 BR=5 NR=1 IKR=0.05 RB=10 RE=0.5 RC=0.5 CJE=12p VJE=0.75 MJE=0.33 CJC=6p VJC=0.6 MJC=0.33 TF=0.6n TR=80n XTB=1.5 EG=1.11 XTI=3)",
+            "2.0.0",
         ),
-        // Kessetsu-authored Gummel-Poon approximations fitted to public
-        // datasheet anchors (hFE ranges, VBE(on) and VCE(sat) limits). They
-        // carry the part names students select, but are not manufacturer
-        // models: fT, thermal behavior and ratings are not modeled or enforced.
         datasheet_anchored_model(
             "BD139",
             ComponentKind::BJT(BJTPolarity::NPN),
@@ -1195,86 +1209,102 @@ fn builtin_models() -> Vec<ModelRef> {
             ".model KESSETSU_POWER_PNP_V1 PNP (Is=1e-12 Bf=80 Vaf=60 Cje=300p Cjc=150p Tf=1u Tr=5u)",
             "1.0.0",
         ),
-        versioned_device_model(
+        datasheet_anchored_model_versioned(
             "1N4148",
             ComponentKind::Diode,
-            ".model 1N4148 D (Is=2.52n Rs=.568 N=1.752 Cjo=4p M=.4 tt=20n)",
-            "1.0.1",
+            ".model 1N4148 D (IS=2.5e-9 N=1.75 RS=0.6 BV=100 IBV=100u CJO=4p VJ=0.75 M=0.33 TT=20n)",
+            "2.0.0",
         ),
-        versioned_device_model(
+        datasheet_anchored_model_versioned(
             "1N4007",
             ComponentKind::Diode,
-            ".model 1N4007 D (Is=7.02767n Rs=0.0341512 N=1.80803 Cjo=10p M=0.3333 VJ=0.75)",
-            "1.0.1",
+            ".model 1N4007 D (IS=5e-9 N=1.8 RS=0.05 BV=1000 IBV=5u CJO=25p VJ=0.75 M=0.33 TT=2u)",
+            "2.0.0",
         ),
-        device_model(
+        datasheet_anchored_model_versioned(
             "1N5819",
             ComponentKind::Diode,
-            ".model 1N5819 D (IS=3.16e-5 N=1.08 RS=0.042 BV=40 IBV=1e-4 CJO=110p VJ=0.35 M=0.38 TT=1e-9)",
+            ".model 1N5819 D (IS=5e-6 N=1.15 RS=0.08 BV=40 IBV=1m CJO=110p VJ=0.35 M=0.4 TT=1n EG=0.69)",
+            "2.0.0",
         ),
-        verified_device_model(
+        datasheet_anchored_model_versioned(
             "1N4733A",
             ComponentKind::Diode,
-            ".model 1N4733A D (Is=1e-14 Rs=1 N=1 Cjo=50p Tt=20n Bv=5.1 Ibv=20m)",
-            "1.0.0",
+            ".model 1N4733A D (Is=1e-14 Rs=5 N=1 Cjo=50p Tt=20n Bv=5.1 Ibv=49m Nbv=1.5)",
+            "1.1.0",
         ),
-        verified_device_model(
+        datasheet_anchored_model_versioned(
             "BZX84C3V3",
             ComponentKind::Diode,
-            ".model BZX84C3V3 D (Is=1e-14 Rs=2 N=1 Cjo=60p Tt=20n Bv=3.3 Ibv=5m)",
-            "1.0.0",
+            ".model BZX84C3V3 D (Is=1e-14 Rs=5 N=1 Cjo=60p Tt=20n Bv=3.3 Ibv=5m Nbv=2)",
+            "1.1.0",
         ),
-        verified_device_model(
+        datasheet_anchored_model_versioned(
             "BZX84C5V1",
             ComponentKind::Diode,
-            ".model BZX84C5V1 D (Is=1e-14 Rs=1.5 N=1 Cjo=50p Tt=20n Bv=5.1 Ibv=5m)",
-            "1.0.0",
+            ".model BZX84C5V1 D (Is=1e-14 Rs=8 N=1 Cjo=50p Tt=20n Bv=5.1 Ibv=5m Nbv=2)",
+            "1.1.0",
         ),
-        verified_device_model(
+        datasheet_anchored_model_versioned(
             "BZX84C12",
             ComponentKind::Diode,
-            ".model BZX84C12 D (Is=1e-14 Rs=2 N=1 Cjo=35p Tt=20n Bv=12 Ibv=5m)",
-            "1.0.0",
+            ".model BZX84C12 D (Is=1e-14 Rs=8 N=1 Cjo=35p Tt=20n Bv=12 Ibv=5m Nbv=1.5)",
+            "1.1.0",
         ),
-        device_model(
+        datasheet_anchored_model_versioned(
             "LED_RED",
             ComponentKind::Diode,
-            ".model LED_RED D (IS=9.3e-20 N=1.8 RS=4.2 BV=5 IBV=1e-5 CJO=15p VJ=1.8 M=0.33 EG=1.9)",
+            ".model LED_RED D (IS=1e-19 N=1.85 RS=5 BV=5 IBV=10u CJO=15p VJ=1.8 M=0.33 EG=1.9)",
+            "2.0.0",
         ),
-        device_model(
+        datasheet_anchored_model_versioned(
             "LED_GREEN",
             ComponentKind::Diode,
-            ".model LED_GREEN D (IS=1.2e-22 N=1.95 RS=4.5 BV=5 IBV=1e-5 CJO=15p VJ=2.1 M=0.33 EG=2.2)",
+            ".model LED_GREEN D (IS=5e-21 N=1.9 RS=5 BV=5 IBV=10u CJO=15p VJ=2.1 M=0.33 EG=2.2)",
+            "2.0.0",
         ),
-        device_model(
+        datasheet_anchored_model_versioned(
             "LED_BLUE",
             ComponentKind::Diode,
-            ".model LED_BLUE D (IS=2.5e-28 N=2.2 RS=6.0 BV=5 IBV=1e-5 CJO=20p VJ=3.0 M=0.33 EG=2.8)",
+            ".model LED_BLUE D (IS=1e-27 N=2.05 RS=6 BV=5 IBV=10u CJO=20p VJ=3.0 M=0.33 EG=2.8)",
+            "2.0.0",
         ),
-        device_model(
+        datasheet_anchored_model_versioned(
             "LED_WHITE",
             ComponentKind::Diode,
-            ".model LED_WHITE D (IS=1.0e-28 N=2.25 RS=6.5 BV=5 IBV=1e-5 CJO=22p VJ=3.1 M=0.33 EG=2.85)",
+            ".model LED_WHITE D (IS=1e-27 N=2.1 RS=6 BV=5 IBV=10u CJO=20p VJ=3.1 M=0.33 EG=2.9)",
+            "2.0.0",
         ),
-        device_model(
+        // Power VDMOS models: capacitances Cgs/Cgdmax/Cgdmin/Cjo are in Farads.
+        datasheet_anchored_model_versioned(
             "IRF540",
             ComponentKind::MOSFET(FETPolarity::NMOS),
-            ".model IRF540 VDMOS (Rg=3 Vto=4.0 Rd=45m Rs=12m Rb=10m Kp=18 Cgdmax=2n Cgdmin=1.3n Cgs=1.7n Cjo=1n Is=2p mfg=IR)",
+            ".model IRF540 VDMOS (Rg=2.5 Vto=3.0 Kp=20 Lambda=0.01 Rd=35m Rs=10m Rb=15m Cgs=1.6n Cgdmax=1.8n Cgdmin=80p Cjo=600p Is=1e-12)",
+            "2.0.0",
         ),
-        device_model(
+        datasheet_anchored_model_versioned(
             "IRF9540",
             ComponentKind::MOSFET(FETPolarity::PMOS),
-            ".model IRF9540 VDMOS (pchan Vto=-3.5 Kp=7.5 Lambda=0.015 Rd=0.11 Rs=0.06 Cgdmax=1.2n Cgdmin=60p Cgs=1.3n Cjo=800p Is=1e-12 Rb=0.08)",
+            ".model IRF9540 VDMOS (pchan Rg=3 Vto=-3.2 Kp=9 Lambda=0.015 Rd=85m Rs=25m Rb=40m Cgs=1.2n Cgdmax=1.1n Cgdmin=80p Cjo=500p Is=1e-12)",
+            "2.0.0",
         ),
-        device_model(
+        // Small-signal Level-1 MOSFETs: in Ngspice MOS1, CGSO and CGDO are in
+        // F/m and multiply the default instance width W=100u (1e-4 m). Scaling
+        // CGSO=250n/CGDO=50n yields Cgs_ov=25pF/Cgd_ov=5pF (Ciss ~33pF for
+        // 2N7000) and CGSO=280n/CGDO=60n yields Cgs_ov=28pF/Cgd_ov=6pF (Ciss
+        // ~37pF for BSS84), matching public datasheet ranges while preserving
+        // true 4-terminal bulk-pin support.
+        datasheet_anchored_model_versioned(
             "2N7000",
             ComponentKind::MOSFET(FETPolarity::NMOS),
-            ".model 2N7000 NMOS (LEVEL=1 VTO=2.1 KP=0.15 LAMBDA=0.01 RD=1.2 RS=0.8 CBD=35p CBS=35p CGSO=120p CGDO=30p)",
+            ".model 2N7000 NMOS (LEVEL=1 VTO=2.0 KP=0.25 LAMBDA=0.01 RD=0.8 RS=0.4 CBD=12p CBS=15p CGSO=250n CGDO=50n)",
+            "2.0.0",
         ),
-        device_model(
+        datasheet_anchored_model_versioned(
             "BSS84",
             ComponentKind::MOSFET(FETPolarity::PMOS),
-            ".model BSS84 PMOS (LEVEL=1 VTO=-1.7 KP=0.08 LAMBDA=0.015 RD=2.5 RS=1.5 CBD=25p CBS=25p CGSO=90p CGDO=25p)",
+            ".model BSS84 PMOS (LEVEL=1 VTO=-1.6 KP=0.12 LAMBDA=0.015 RD=2.0 RS=1.0 CBD=12p CBS=15p CGSO=280n CGDO=60n)",
+            "2.0.0",
         ),
         verified_device_model(
             "KESSETSU_PMOS_V1",
@@ -1288,25 +1318,29 @@ fn builtin_models() -> Vec<ModelRef> {
             ".model KESSETSU_SW_V1 SW (vt=0.5 vh=0 ron=1 roff=1000000)",
             "1.0.0",
         ),
-        device_model(
+        datasheet_anchored_model_versioned(
             "2N5457",
             ComponentKind::JFET(JFETPolarity::NJF),
-            ".model 2N5457 NJF (VTO=-1.5 BETA=1.125m LAMBDA=2.25m RD=10 RS=10 CGS=4p CGD=1.5p)",
+            ".model 2N5457 NJF (VTO=-1.8 BETA=1m LAMBDA=5m RD=10 RS=10 CGS=4p CGD=2p IS=1e-14)",
+            "2.0.0",
         ),
-        device_model(
+        datasheet_anchored_model_versioned(
             "J2N5457",
             ComponentKind::JFET(JFETPolarity::NJF),
-            ".model J2N5457 NJF (VTO=-1.5 BETA=1.125m LAMBDA=2.25m RD=10 RS=10 CGS=4p CGD=1.5p)",
+            ".model J2N5457 NJF (VTO=-1.8 BETA=1m LAMBDA=5m RD=10 RS=10 CGS=4p CGD=2p IS=1e-14)",
+            "2.0.0",
         ),
-        device_model(
+        datasheet_anchored_model_versioned(
             "2N5460",
             ComponentKind::JFET(JFETPolarity::PJF),
-            ".model 2N5460 PJF (VTO=-2.5 BETA=1.0m LAMBDA=3.0m RD=15 RS=15 CGS=5p CGD=2p)",
+            ".model 2N5460 PJF (VTO=-2.2 BETA=0.65m LAMBDA=5m RD=15 RS=15 CGS=5p CGD=2p IS=1e-14)",
+            "2.0.0",
         ),
-        device_model(
+        datasheet_anchored_model_versioned(
             "J201",
             ComponentKind::JFET(JFETPolarity::NJF),
-            ".model J201 NJF (VTO=-0.9 BETA=1.0e-3 LAMBDA=0.005 RD=15 RS=15 CGS=4p CGD=1.5p IS=1e-14)",
+            ".model J201 NJF (VTO=-0.8 BETA=1m LAMBDA=5m RD=15 RS=15 CGS=3.5p CGD=1.5p IS=1e-14)",
+            "2.0.0",
         ),
         subcircuit_model(
             "KESSETSU_OPAMP_V1",
@@ -1359,12 +1393,11 @@ fn builtin_models() -> Vec<ModelRef> {
     ]
 }
 
-fn device_model(name: &str, kind: ComponentKind, directive: &str) -> ModelRef {
-    versioned_device_model(name, kind, directive, "1.0.0")
+fn datasheet_anchored_model(name: &str, kind: ComponentKind, directive: &str) -> ModelRef {
+    datasheet_anchored_model_versioned(name, kind, directive, "1.0.0")
 }
 
-// Preserve legacy provenance: a portability repair is not manufacturer validation.
-fn versioned_device_model(
+fn datasheet_anchored_model_versioned(
     name: &str,
     kind: ComponentKind,
     directive: &str,
@@ -1377,23 +1410,9 @@ fn versioned_device_model(
         ModelDefinition::Device {
             directive: directive.to_string(),
         },
-        "Kessetsu built-in model registry".to_string(),
-        "legacy-provenance".to_string(),
-        version.to_string(),
-    )
-}
-
-fn datasheet_anchored_model(name: &str, kind: ComponentKind, directive: &str) -> ModelRef {
-    model_ref(
-        name,
-        kind,
-        ModelSource::Builtin,
-        ModelDefinition::Device {
-            directive: directive.to_string(),
-        },
         "Kessetsu datasheet-anchored approximation (not a manufacturer model)".to_string(),
         "Apache-2.0".to_string(),
-        "1.0.0".to_string(),
+        version.to_string(),
     )
 }
 
@@ -1631,21 +1650,21 @@ mod tests {
     #[test]
     fn builtin_models_include_classic_phase6_semiconductors() {
         let cases = [
-            ("1N5819", ComponentKind::Diode, "IS=3.16e-5"),
+            ("1N5819", ComponentKind::Diode, "IS=5e-6"),
             ("1n5819", ComponentKind::Diode, "BV=40"),
-            ("BC547", ComponentKind::BJT(BJTPolarity::NPN), "BF=400"),
-            ("BC557", ComponentKind::BJT(BJTPolarity::PNP), "BF=330"),
+            ("BC547", ComponentKind::BJT(BJTPolarity::NPN), "BF=350"),
+            ("BC557", ComponentKind::BJT(BJTPolarity::PNP), "BF=320"),
             (
                 "2N7000",
                 ComponentKind::MOSFET(FETPolarity::NMOS),
-                "VTO=2.1",
+                "VTO=2.0",
             ),
             (
                 "BSS84",
                 ComponentKind::MOSFET(FETPolarity::PMOS),
-                "VTO=-1.7",
+                "VTO=-1.6",
             ),
-            ("J201", ComponentKind::JFET(JFETPolarity::NJF), "VTO=-0.9"),
+            ("J201", ComponentKind::JFET(JFETPolarity::NJF), "VTO=-0.8"),
         ];
 
         for (name, expected_kind, expected_param) in cases {

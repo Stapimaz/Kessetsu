@@ -1,18 +1,18 @@
 * Kessetsu Generated SPICE Netlist
 C_Ce N_Ce_p1 0 1e-4
-C_Cin N_Cin_p1 N_Cin_p2 1e-5
-C_Cout N_Cout_p1 N_Cout_p2 1e-5
+C_Cin IN N_Cin_p2 1e-5
+C_Cout N_Cout_p1 OUT 1e-5
 Q_Q1 N_Cout_p1 N_Cin_p2 N_Ce_p1 2N3904
-R_R1 N_R1_p1 N_Cin_p2 10000
-R_R2 N_Cin_p2 0 2200
-R_Rc N_R1_p1 N_Cout_p1 1000
-R_Re N_Ce_p1 0 100
-R_Rload N_Cout_p2 0 10000
+R_R1 N_R1_p1 N_Cin_p2 47000
+R_R2 N_Cin_p2 0 10000
+R_Rc N_R1_p1 N_Cout_p1 3900
+R_Re N_Ce_p1 0 1000
+R_Rload OUT 0 10000
 V_Vcc N_R1_p1 0 12
-V_Vin N_Cin_p1 0 1
+V_Vin IN 0 SINE(0 0.01 1000) AC 1
 
 * Standard Models
-.model 2N3904 NPN (Is=6.734f Xti=3 Eg=1.11 Vaf=74.03 Bf=416.4 Ne=1.259 Ise=6.734f Ikf=66.78m Xtb=1.5 Br=.7371 Nc=2 Isc=0 Ikr=0 Rc=1 Cjc=3.638p Mjc=.3085 Vjc=.75 Fc=.5 Cje=4.493p Mje=.2593 Vje=.75 Tr=239.5n Tf=301.2p Itf=.4 Vtf=4 Xtf=2 Rb=10)
+.model 2N3904 NPN (IS=1e-14 BF=300 NF=1 VAF=80 IKF=0.08 ISE=1.5e-14 NE=1.3 BR=4 NR=1 IKR=0.05 RB=10 RE=0.5 RC=1 CJE=8p VJE=0.75 MJE=0.33 CJC=4p VJC=0.75 MJC=0.33 TF=0.4n TR=150n XTB=1.5 EG=1.11 XTI=3)
 
 .control
 set wr_singlescale
@@ -21,6 +21,8 @@ set numdgt=17
 save all @Q_Q1[ic]
 op
 wrdata kessetsu-analysis-000-op.data all
+ac dec 20 10 1e6
+wrdata kessetsu-analysis-001-ac.data all
 print all
 quit
 .endc

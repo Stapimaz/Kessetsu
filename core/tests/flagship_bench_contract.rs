@@ -27,7 +27,7 @@ fn reference_design_passes_every_bench_requirement() {
     assert!(!report.has_errors(), "{:?}", report.diagnostics);
     let circuit = report.ir.as_ref().expect("typed IR");
     assert!(composition.check_policies(circuit).is_empty());
-    assert_eq!(circuit.assertions.len(), 11);
+    assert_eq!(circuit.assertions.len(), 13);
 
     let runner = NgspiceRunner::discover();
     if !runner.executable().exists() {
@@ -57,7 +57,7 @@ fn reference_design_passes_every_bench_requirement() {
         })
         .collect();
     assert!(failing.is_empty(), "{failing:#?}");
-    assert_eq!(assertions.summary.passed, 11);
+    assert_eq!(assertions.summary.passed, 13);
 
     let markdown = markdown_report(
         &ReportContext {
@@ -71,7 +71,7 @@ fn reference_design_passes_every_bench_requirement() {
         &assertions,
     );
     assert!(
-        markdown.contains("**Result:** 11 of 11 checks passed"),
+        markdown.contains("**Result:** 13 of 13 checks passed"),
         "{markdown}"
     );
     assert!(markdown.contains("| KES-T005 | `output_power(V(OUT),RL,10ms,20ms)` | >= 2 W |"));
@@ -144,7 +144,7 @@ fn agent_designs_still_pass_the_unchanged_bench() {
         assert!(simulation.succeeded(), "{file}: {:?}", simulation.errors);
         let assertions = evaluate_assertions(circuit, &simulation);
         assert_eq!(
-            assertions.summary.passed, 11,
+            assertions.summary.passed, 13,
             "{file}: {:?}",
             assertions.assertions
         );

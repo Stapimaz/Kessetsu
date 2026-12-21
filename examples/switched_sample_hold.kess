@@ -9,8 +9,9 @@ net OUT
 // Input signal: 3.3V pulse that returns to 0V at 500us.
 source VIN pulse(3.3V, 0V, 500us, 10ns, 10ns, 1ms, 2ms)
 
-// Sampling clock: 5V sample gate for 500us, then 0V (hold mode) for 1ms.
-source VCLK pulse(5V, 0V, 500us, 10ns, 10ns, 1ms, 2ms)
+// Sampling clock: 5V sample gate for 450us, then 0V (hold mode) for 1.05ms,
+// giving 50us of hold-time margin before VIN falls at 500us.
+source VCLK pulse(5V, 0V, 450us, 10ns, 10ns, 1.05ms, 2ms)
 
 switch S1 SW_SH
 capacitor CHOLD 1uF
