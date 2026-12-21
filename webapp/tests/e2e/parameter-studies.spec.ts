@@ -83,6 +83,41 @@ test('loaded-filter configuration, all outcomes, native parity, reports and sour
 });
 
 test('cancel/reopen/resume preserves completed evidence and rejects changed constraints', async ({ page }, testInfo) => {
+  // With warm Ngspice worker reuse, all 9 RC Monte Carlo cases can finish in <200ms.
+  // Hold the 2nd study case dispatch briefly so Stop study deterministically exercises
+  // mid-study cancellation and partial-checkpoint resumption.
+  await page.addInitScript(() => {
+    const NativeWorker = Worker;
+    window.Worker = class extends NativeWorker {
+      pendingTimer: number | null = null;
+      override postMessage(message: unknown, transfer?: StructuredSerializeOptions | Transferable[]) {
+        const w = window as unknown as { __studyArmed?: boolean; __studyRuns?: number };
+        const send = () => {
+          if (transfer === undefined) super.postMessage(message);
+          else super.postMessage(message, transfer as Transferable[]);
+        };
+        if (w.__studyArmed && typeof message === 'object' && message !== null && (message as { type?: string }).type === 'run') {
+          w.__studyRuns = (w.__studyRuns ?? 0) + 1;
+          if (w.__studyRuns === 2) {
+            w.__studyArmed = false;
+            this.pendingTimer = window.setTimeout(() => {
+              this.pendingTimer = null;
+              send();
+            }, 3000);
+            return;
+          }
+        }
+        send();
+      }
+      override terminate() {
+        if (this.pendingTimer !== null) {
+          window.clearTimeout(this.pendingTimer);
+          this.pendingTimer = null;
+        }
+        super.terminate();
+      }
+    };
+  });
   const dialog = await openStudy(page);
   await dialog.getByLabel('Open study file').setInputFiles(specPath('loaded-filter'));
   await dialog.getByRole('button', { name: 'Method', exact: true }).click();
@@ -98,6 +133,11 @@ test('cancel/reopen/resume preserves completed evidence and rejects changed cons
   spec.axes = []; spec.objective = null;
   spec.tolerances = { mode: 'monte_carlo', seed: 42, samples: 8, parameters: [{ parameter: 'resistance', relative: 0.05, distribution: 'uniform', group: null }] };
   await dialog.getByLabel('Open study file').setInputFiles({ name: 'seeded.kessstudy.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(spec)) });
+  await page.evaluate(() => {
+    const w = window as unknown as { __studyArmed?: boolean; __studyRuns?: number };
+    w.__studyArmed = true;
+    w.__studyRuns = 0;
+  });
   await dialog.getByRole('button', { name: 'Run study', exact: true }).click();
   await expect(dialog.locator('.study-case-passed').first()).toBeVisible({ timeout: 60_000 });
   await dialog.getByRole('button', { name: 'Stop study', exact: true }).click();

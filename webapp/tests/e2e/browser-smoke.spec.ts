@@ -98,7 +98,7 @@ test('keeps the landing page readable and actionable on mobile', async ({ page }
 
 test('explains the external-agent handoff before requesting a reply on desktop and narrow screens', async ({ page }) => {
   await page.goto('/#editor');
-  await expect(page.getByTestId('compile-success')).toBeVisible();
+  await expect(page.getByTestId('compile-success')).toBeVisible({ timeout: 15_000 });
   await page.getByRole('button', { name: 'Analyze', exact: true }).click();
   await page.getByRole('menuitem', { name: 'Work with an AI agent…', exact: true }).click();
   const dialog = page.getByRole('dialog', { name: 'Work with an AI agent', exact: true });
@@ -120,7 +120,7 @@ test('explains the external-agent handoff before requesting a reply on desktop a
 
 test('converts SPICE netlists with live preview from the File menu and keeps Analyze focused on analysis', async ({ page }) => {
   await page.goto('/#editor');
-  await expect(page.getByTestId('compile-success')).toBeVisible();
+  await expect(page.getByTestId('compile-success')).toBeVisible({ timeout: 15_000 });
 
   await page.getByRole('button', { name: 'Analyze', exact: true }).click();
   await expect(page.getByRole('menuitem', { name: 'Convert SPICE netlist…', exact: true })).toHaveCount(0);

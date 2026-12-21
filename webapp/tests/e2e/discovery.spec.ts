@@ -13,13 +13,13 @@ test('reads the product, installation and public tutorial without JavaScript', a
     await page.getByRole('navigation', { name: 'Installation navigation' }).getByRole('link', { name: 'Docs', exact: true }).click();
     await expect(page.getByText('Edit this page on GitHub')).toHaveCount(0);
     await page.locator('article').getByRole('link', { name: 'Tutorial', exact: true }).click();
-    await expect(page.getByRole('heading', { name: 'Tutorial: From Source to Verified Circuit' })).toBeVisible();
+    await expect(page.getByRole('heading', { name: 'Tutorial: From Source to Checked Circuit' })).toBeVisible();
     await expect(page.getByText('Edit this page on GitHub')).toHaveCount(0);
     await expect(page.locator('article')).toContainText('assert cutoff(V(OUT),V(IN)) > 990Hz');
     await page.screenshot({ path: 'test-results/docs-desktop.png', fullPage: true });
     await page.setViewportSize({ width: 390, height: 844 });
     await expect(page.locator('.docs-mobile-topics')).not.toHaveAttribute('open');
-    await expect(page.getByRole('heading', { name: 'Tutorial: From Source to Verified Circuit' })).toBeInViewport();
+    await expect(page.getByRole('heading', { name: 'Tutorial: From Source to Checked Circuit' })).toBeInViewport();
     await page.screenshot({ path: 'test-results/docs-mobile.png', fullPage: true });
     await page.goto('/docs/reference/language/');
     await page.getByRole('link', { name: 'model cookbook', exact: true }).click();

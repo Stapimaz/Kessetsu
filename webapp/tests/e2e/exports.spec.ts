@@ -61,7 +61,10 @@ test('downloads every advertised artifact from the shared Core contract', async 
       expect(bytes.equals(nativeBytes), `${format} native/WASM byte parity`).toBe(true);
     }
     await expect(page.locator('.export-status')).not.toContainText('undefined');
+    if (['svg', 'png', 'pdf', 'schematic_json'].includes(format)) {
+      await expect(page.locator('.export-status')).toContainText('connectivity verified');
+    }
   }
 
-  await expect(page.locator('.export-status')).toContainText('connectivity verified');
+  await expect(page.locator('.export-status')).toContainText('Handoff manifest');
 });

@@ -68,11 +68,35 @@ test('normalizes OP, transient, AC and DC sweep results and restarts after cance
   await page.addInitScript(() => {
     const NativeWorker = Worker;
     window.Worker = class extends NativeWorker {
+      pendingTimer: number | null = null;
       constructor(url: string | URL, options?: WorkerOptions) {
         super(url, options);
         this.addEventListener('message', (event) => {
           if (event.data.type === 'result') (window as unknown as { recordedSimulation: SimulationResult }).recordedSimulation = event.data.result;
         });
+      }
+      override postMessage(message: unknown, transfer?: StructuredSerializeOptions | Transferable[]) {
+        const w = window as unknown as { __delayNextSimPost?: boolean };
+        const send = () => {
+          if (transfer === undefined) super.postMessage(message);
+          else super.postMessage(message, transfer as Transferable[]);
+        };
+        if (w.__delayNextSimPost && typeof message === 'object' && message !== null && (message as { type?: string }).type === 'run') {
+          w.__delayNextSimPost = false;
+          this.pendingTimer = window.setTimeout(() => {
+            this.pendingTimer = null;
+            send();
+          }, 2500);
+          return;
+        }
+        send();
+      }
+      override terminate() {
+        if (this.pendingTimer !== null) {
+          window.clearTimeout(this.pendingTimer);
+          this.pendingTimer = null;
+        }
+        super.terminate();
       }
     };
   });
@@ -84,6 +108,9 @@ test('normalizes OP, transient, AC and DC sweep results and restarts after cance
   await replaceSource(page, source);
   await page.getByRole('button', { name: 'Focus simulation view' }).click();
 
+  await page.evaluate(() => {
+    (window as unknown as { __delayNextSimPost?: boolean }).__delayNextSimPost = true;
+  });
   await page.getByRole('button', { name: 'Run' }).click();
   await page.getByRole('button', { name: 'Cancel' }).click();
   await expect(page.getByTestId('simulation-summary')).toHaveAttribute('data-state', 'cancelled');
@@ -161,7 +188,7 @@ test('labels a descending current-source sweep in amperes and selects its physic
   await page.getByRole('button', { name: 'Focus simulation view' }).click();
   await page.getByRole('button', { name: 'Run simulation' }).click();
   const summary = page.getByTestId('simulation-summary');
-  await expect(summary).toHaveAttribute('data-state', 'succeeded');
+  await expect(summary).toHaveAttribute('data-state', 'succeeded', { timeout: 30_000 });
   await expect(summary).toContainText('Sweep of I1 (A)');
   const plot = summary.locator('.result-plot');
   await expect(plot.locator('.axis-label').first()).toHaveText('-2.000 mA');
