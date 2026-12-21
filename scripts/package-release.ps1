@@ -31,6 +31,7 @@ Copy-Item -LiteralPath $binary -Destination (Join-Path $stage $binaryName)
 Copy-Item -LiteralPath (Join-Path $repoRoot "README.md") -Destination (Join-Path $stage "README.md")
 Copy-Item -LiteralPath (Join-Path $repoRoot "CHANGELOG.md") -Destination (Join-Path $stage "CHANGELOG.md")
 Copy-Item -LiteralPath (Join-Path $repoRoot "CONTRIBUTING.md") -Destination (Join-Path $stage "CONTRIBUTING.md")
+Copy-Item -LiteralPath (Join-Path $repoRoot "CODE_OF_CONDUCT.md") -Destination (Join-Path $stage "CODE_OF_CONDUCT.md")
 Copy-Item -LiteralPath (Join-Path $repoRoot "SECURITY.md") -Destination (Join-Path $stage "SECURITY.md")
 Copy-Item -LiteralPath (Join-Path $repoRoot "AGENTS.md") -Destination (Join-Path $stage "AGENTS.md")
 Copy-Item -LiteralPath (Join-Path $repoRoot ".nvmrc") -Destination (Join-Path $stage ".nvmrc")
@@ -67,6 +68,14 @@ Copy-Item -LiteralPath (Join-Path $repoRoot "examples/studies") -Destination (Jo
 Copy-Item -LiteralPath (Join-Path $repoRoot "examples/research") -Destination (Join-Path $examplesDirectory "research") -Recurse
 Copy-Item -LiteralPath (Join-Path $repoRoot "examples/notebooks") -Destination (Join-Path $examplesDirectory "notebooks") -Recurse
 Copy-Item -LiteralPath (Join-Path $repoRoot "examples/assignment-amplifier") -Destination (Join-Path $examplesDirectory "assignment-amplifier") -Recurse
+# Keep release bundles clean when packaging from a local working tree: strip untracked
+# generated netlists and stray per-design locks while preserving the tracked reference lock.
+foreach ($stray in Get-ChildItem -LiteralPath $examplesDirectory -Recurse -File | Where-Object { $_.Name -like '*.spice' -or $_.Name -like '*.kessetsu.lock' }) {
+    $relativeExamplePath = $stray.FullName.Substring($stage.Length + 1).Replace('\', '/')
+    if ($relativeExamplePath -ne 'examples/assignment-amplifier/reference_design.kessetsu.lock') {
+        Remove-Item -LiteralPath $stray.FullName -Force
+    }
+}
 $pythonDirectory = Join-Path $stage "python"
 New-Item -ItemType Directory -Path $pythonDirectory -Force | Out-Null
 Copy-Item -LiteralPath (Join-Path $repoRoot "python/pyproject.toml") -Destination (Join-Path $pythonDirectory "pyproject.toml")
@@ -157,6 +166,9 @@ Simulation runtime: bundled tools\ngspice\bin\ngspice_con.exe (Ngspice 46); no s
 The full upstream license inventory is under tools\ngspice\docs.
 Override only with a trusted executable: `$env:KESSETSU_NGSPICE='C:\full\path\ngspice_con.exe'
 
+Windows SmartScreen note: Unsigned open-source binaries may trigger a SmartScreen prompt on first run.
+Verify the archive SHA-256 against the release .sha256 file before choosing "More info" -> "Run anyway".
+
 Optional PATH setup: move this entire extracted folder to a permanent location, then add that folder (not the executable itself) to your user PATH. Open a new terminal and run: kess --version
 Start with README.md and docs\guides\tutorial.md. Supported engineering limits are in SUPPORTED_DOMAIN.md.
 Optional Python/Jupyter adapter: python -m pip install ".\python[notebook]"
@@ -168,13 +180,19 @@ Kessetsu $Version / $Target
 1. Extract the archive: tar -xzf kessetsu-v$Version-$Target.tar.gz
 2. Enter the extracted directory and verify: ./kess --version
 3. Install Ngspice, then verify it: ngspice -v
-   Ubuntu/Debian: sudo apt-get install ngspice
-   macOS/Homebrew: brew install ngspice
+   Ubuntu/Debian: sudo apt-get update && sudo apt-get install ngspice
+   Fedora:        sudo dnf install ngspice
+   Arch Linux:    sudo pacman -S ngspice
+   macOS/Homebrew: brew install ngspice (Intel macOS builds Ngspice from source)
 4. Check the included example: ./kess check ./examples/rc_low_pass.kess
 5. Run its assertions: ./kess test ./examples/rc_low_pass.kess
 
 Kessetsu discovers `ngspice` on PATH. Override only with a trusted full path via KESSETSU_NGSPICE.
 The simulator executable and reported version are included in each simulation result.
+
+macOS Gatekeeper note: Unsigned open-source binaries downloaded with a browser may be quarantined.
+Verify the archive SHA-256 against the release .sha256 file, then allow the extracted binary
+(for example: xattr -d com.apple.quarantine ./kess, or via System Settings -> Privacy & Security).
 
 Optional PATH setup: place `kess` in a directory already on PATH, or add this extracted directory to PATH. Then open a new terminal and run: kess --version
 Start with README.md and docs/guides/tutorial.md. Supported engineering limits are in SUPPORTED_DOMAIN.md.

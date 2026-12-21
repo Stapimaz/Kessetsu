@@ -29,7 +29,31 @@ try {
     if ($versionOutput -ne "kess $($manifest.version)") {
         throw "CLI version '$versionOutput' does not match release manifest '$($manifest.version)'"
     }
-    if ($manifest.simulator.policy -eq "bundled-ngspice-46") {
+    $capabilities = (& $binary capabilities --format json | Out-String) | ConvertFrom-Json
+    if ($LASTEXITCODE -ne 0 -or $capabilities.status -ne "success" -or
+        $capabilities.capabilities.schema_version -ne "kessetsu.capabilities.v1" -or
+        $capabilities.capabilities.product.version -ne $manifest.version) {
+        throw "Packaged CLI capabilities probe failed"
+    }
+    $mcpRequests = @(
+        '{"jsonrpc":"2.0","id":1,"method":"initialize","params":{"protocolVersion":"2025-06-18","capabilities":{},"clientInfo":{"name":"release-smoke","version":"1.0"}}}'
+        '{"jsonrpc":"2.0","id":2,"method":"tools/list","params":{}}'
+    )
+    $mcpLines = @($mcpRequests | & $binary mcp | Where-Object { $_.Trim() })
+    if ($LASTEXITCODE -ne 0 -or $mcpLines.Count -lt 2) {
+        throw "Packaged MCP stdio server failed during initialize/tools/list"
+    }
+    $mcpInit = $mcpLines[0] | ConvertFrom-Json
+    $mcpTools = $mcpLines[1] | ConvertFrom-Json
+    $mcpToolNames = @($mcpTools.result.tools | ForEach-Object { $_.name })
+    if ($mcpInit.result.serverInfo.name -ne "kessetsu" -or
+        $mcpInit.result.serverInfo.version -ne $manifest.version -or
+        $mcpToolNames -notcontains "kessetsu_test" -or
+        $mcpToolNames -notcontains "kessetsu_export") {
+        throw "Packaged MCP stdio server returned unexpected initialize or tools/list response"
+    }
+    Write-Host "Capabilities & MCP smoke PASS: $($mcpToolNames.Count) tools registered."
+    if ($manifest.simulator.policy -match "^bundled-ngspice-\d+$") {
         $env:KESSETSU_NGSPICE = Join-Path $bundleRoot "tools/ngspice/bin/ngspice_con.exe"
     }
 

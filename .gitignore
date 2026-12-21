@@ -5,14 +5,13 @@
 /core/pkg/
 /core/wasm-pack-init.exe
 /core/wasm-pack-init.stamp
+/webapp/src/pkg/
 
 # Local simulator/debug output
 /core/out.txt
-/examples/*.spice
-/examples/*.kessetsu.lock
-/examples/assignment-amplifier/*.spice
-/examples/assignment-amplifier/agent-designs/*.spice
-/examples/assignment-amplifier/agent-designs/*.kessetsu.lock
+/examples/**/*.spice
+/examples/**/*.kessetsu.lock
+!/examples/assignment-amplifier/reference_design.kessetsu.lock
 *.log
 
 # Web dependencies and build output

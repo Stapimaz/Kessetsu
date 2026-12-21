@@ -4,8 +4,8 @@ set -eu
 
 fail() { printf '\nKessetsu: %s\nHelp: https://kessetsu.com/install/\n' "$*" >&2; exit 1; }
 hash_file() {
-    if command -v sha256sum >/dev/null 2>&1; then sha256sum "$1" | cut -d ' ' -f 1
-    else shasum -a 256 "$1" | cut -d ' ' -f 1; fi
+    if command -v sha256sum >/dev/null 2>&1; then sha256sum "$1" | cut -d ' ' -f 1 | tr 'A-F' 'a-f'
+    else shasum -a 256 "$1" | cut -d ' ' -f 1 | tr 'A-F' 'a-f'; fi
 }
 json_field() { sed -n 's/^[[:space:]]*"'"$1"'"[[:space:]]*:[[:space:]]*"\([^"]*\)"[,]\{0,1\}[[:space:]]*$/\1/p' "$2"; }
 
@@ -32,7 +32,7 @@ install_kessetsu() {
     esac
     [ -n "${HOME:-}" ] || fail 'A user home directory is required.'
     case "$HOME" in /*) ;; *) fail 'Home directory must be absolute.' ;; esac
-    for tool in curl tar sed grep mktemp; do command -v "$tool" >/dev/null 2>&1 || fail "Required tool missing: $tool"; done
+    for tool in curl tar sed grep mktemp tr; do command -v "$tool" >/dev/null 2>&1 || fail "Required tool missing: $tool"; done
     command -v sha256sum >/dev/null 2>&1 || command -v shasum >/dev/null 2>&1 || fail 'Install sha256sum or shasum first.'
     root="$HOME/.local/share/kessetsu"
     bin="$HOME/.local/bin"
@@ -48,7 +48,7 @@ install_kessetsu() {
         mkdir -p "$root"
         printf 'kessetsu.install.v1\n' > "$root/.kessetsu-install"
     fi
-    mkdir "$root/.install-lock" 2>/dev/null || fail 'Another installation may be running. Do not remove its lock until it finishes.'
+    mkdir "$root/.install-lock" 2>/dev/null || fail "Another installation may be running (lock: $root/.install-lock). Wait for it to finish, or remove that directory if a previous install was killed."
     scratch=''
     # The exact mktemp directory and installer-owned empty lock are the only cleanup targets.
     trap '[ -z "$scratch" ] || rm -rf -- "$scratch"; rmdir "$root/.install-lock"' EXIT
@@ -67,7 +67,9 @@ install_kessetsu() {
         curl --proto '=https' --proto-redir '=https' --tlsv1.2 -fsSL --retry 2 --connect-timeout 20 --max-time 180 "$base/$name" -o "$scratch/$name" || fail "Could not download $name. Previous installation was not changed."
     done
     read -r expected recorded < "$scratch/$archive.sha256"
-    printf '%s\n' "$expected" | grep -Eq '^[a-fA-F0-9]{64}$' || fail 'Invalid checksum record.'
+    expected=$(printf '%s' "$expected" | tr -d '\r' | tr 'A-F' 'a-f')
+    recorded=$(printf '%s' "$recorded" | tr -d '\r')
+    printf '%s\n' "$expected" | grep -Eq '^[a-f0-9]{64}$' || fail 'Invalid checksum record.'
     [ "$recorded" = "$archive" ] || fail 'Checksum filename mismatch.'
     [ "$(hash_file "$scratch/$archive")" = "$expected" ] || fail 'Archive checksum mismatch. Previous installation was not changed.'
     tar -tzf "$scratch/$archive" > "$scratch/entries"
@@ -85,7 +87,8 @@ install_kessetsu() {
         [ "$(json_field version "$manifest")" = "$version" ] &&
         [ "$(json_field target "$manifest")" = "$target" ] &&
         [ "$(json_field executable "$manifest")" = kess ] || fail 'Release manifest identity mismatch.'
-    [ "$(hash_file "$stage/kess")" = "$(json_field executable_sha256 "$manifest")" ] || fail 'Executable checksum mismatch.'
+    expected_exec=$(json_field executable_sha256 "$manifest" | tr -d '\r' | tr 'A-F' 'a-f')
+    [ "$(hash_file "$stage/kess")" = "$expected_exec" ] || fail 'Executable checksum mismatch.'
     chmod +x "$stage/kess"
     [ "$("$stage/kess" --version)" = "kess $version" ] || fail 'CLI version probe failed.'
     [ ! -L "$root/releases" ] || fail 'Managed releases directory must not be a link.'
@@ -132,14 +135,24 @@ install_kessetsu() {
             ;; esac
     fi
     mv -f "$pending" "$bin/kess"
-    printf '\nInstalled Kessetsu %s in %s\nOpen a NEW terminal, then run: kess --version\n' "$version" "$root"
-    if [ "$no_path" = true ]; then printf 'PATH was not changed. Run: "%s/kess" --version\n' "$bin"; fi
+    printf '\nInstalled Kessetsu %s in %s\n' "$version" "$root"
+    if [ "$no_path" = true ]; then
+        printf 'PATH was not changed. Run: "%s/kess" --version\n' "$bin"
+    else
+        printf 'Open a NEW terminal, then run: kess --version\n'
+    fi
     if ! command -v ngspice >/dev/null 2>&1; then
         printf '\nCompile and export work now. Simulation also needs Ngspice:\n'
         if [ "$system" = Darwin ]; then
             printf '  With Homebrew: brew install ngspice\n  Without Homebrew: https://brew.sh (install it first)\n'
+            if [ "$architecture" = x86_64 ]; then
+                printf '  Note: On Intel macOS, Homebrew builds Ngspice from source, which can take several minutes.\n'
+            fi
         else
-            printf '  Ubuntu/Debian: sudo apt-get update && sudo apt-get install ngspice\n  Other Linux: install ngspice with your distribution package manager.\n'
+            printf '  Ubuntu/Debian: sudo apt-get update && sudo apt-get install ngspice\n'
+            printf '  Fedora:        sudo dnf install ngspice\n'
+            printf '  Arch Linux:    sudo pacman -S ngspice\n'
+            printf '  Other Linux:   install ngspice with your distribution package manager.\n'
         fi
     fi
     printf '\nUpdate: run the same installation command again. Old bundles are kept for recovery.\n'

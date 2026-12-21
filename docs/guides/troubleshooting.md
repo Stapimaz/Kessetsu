@@ -26,7 +26,7 @@ or give your agent the full launcher path printed by the installer. This is not 
 an installation failure. In ordinary PowerShell you can also run:
 
 ```powershell
-& "$env:LOCALAPPDATA\Kessetsu\bin\kess.cmd" --version
+& "$env:LOCALAPPDATA\Kessetsu\bin\kess.exe" --version
 ```
 
 For a custom installation directory, use its printed command path instead.

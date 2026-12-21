@@ -1,0 +1,14 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Report a security vulnerability (private)
+    url: https://github.com/Stapimaz/Kessetsu/security/advisories/new
+    about: Do not open a public issue for exploitable vulnerabilities. Report them privately via GitHub Security Advisories.
+  - name: Questions, ideas & show-and-tell
+    url: https://github.com/Stapimaz/Kessetsu/discussions
+    about: Ask usage questions, share circuit examples, or discuss design ideas.
+  - name: Kessetsu Documentation
+    url: https://kessetsu.com/docs/
+    about: Guides, language reference, CLI/MCP reference, and troubleshooting.
+  - name: Try Kessetsu in the browser
+    url: https://kessetsu.com/#editor
+    about: Open Web Hub with zero installation to reproduce or test a circuit locally.

@@ -1,6 +1,6 @@
 # Kessetsu Language Reference
 
-This document describes Kessetsu 1.6.0. Kessetsu is line-oriented,
+This document describes the Kessetsu circuit language. Kessetsu is line-oriented,
 case-sensitive except for documented device polarities, and uses `//` comments. Backends
 never consume syntax directly: source is parsed, flattened and validated into typed Circuit IR first.
 
@@ -367,7 +367,7 @@ external_subcircuit opamp OPA197 (in_p,in_n,vcc,vee,out) file="models/OPAx197.LI
 
 Raw `.include`, `.model`, `.subckt` and `.control` injection is intentionally rejected. Model kinds have parameter allowlists:
 - **`model diode <name>`**: parameters include `is`, `rs`, `n`, `tt`, `cjo`, `vj`, `m`, `eg`, `xti`, `fc`, plus breakdown parameters `bv` (reverse breakdown voltage), `ibv` (current at breakdown voltage), `nbv` (breakdown emission coefficient), `ibvl` (low-level reverse breakdown knee current), and `nbvl` (low-level breakdown emission coefficient). Built-in diodes: `1N4148`, `1N4007`, Schottky `1N5819`, indicator LEDs `LED_RED`, `LED_GREEN`, `LED_BLUE`, `LED_WHITE`, and Zener diodes `1N4733A` (5.1 V), `BZX84C3V3` (3.3 V), `BZX84C5V1` (5.1 V), and `BZX84C12` (12 V).
-- **`model bjt <name> npn|pnp`**: standard Gummel-Poon BJT parameters (`is`, `bf`, `nf`, `vaf`, `ikf`, `ise`, `ne`, `br`, `nr`, `var`, `ikr`, `isc`, `nc`, `rb`, `rc`, `re`, `cje`, `vje`, `mje`, `tf`, `cjc`, `vjc`, `mjc`, `tr`, `xtb`, `xti`, `eg`). Built-in BJTs: `2N3904`, `2N3906`, `2N2222`, `BC547` (`npn`), `BC557` (`pnp`), `KESSETSU_POWER_NPN_V1`, and `KESSETSU_POWER_PNP_V1`.
+- **`model bjt <name> npn|pnp`**: standard Gummel-Poon BJT parameters (`is`, `bf`, `nf`, `vaf`, `ikf`, `ise`, `ne`, `br`, `nr`, `var`, `ikr`, `isc`, `nc`, `rb`, `rc`, `re`, `cje`, `vje`, `mje`, `tf`, `cjc`, `vjc`, `mjc`, `tr`, `xtb`, `xti`, `eg`). Built-in BJTs: `2N3904`, `2N3906`, `2N2222`, `BC547` (`npn`), `BC557` (`pnp`), datasheet-anchored `BC337`, `BD139`/`BD140`, `TIP31C`/`TIP32C`, `KESSETSU_POWER_NPN_V1`, and `KESSETSU_POWER_PNP_V1`.
 - **`model jfet <name> njf|pjf`**: junction field-effect transistor models (`njf` for N-channel, `pjf` for P-channel). Parameters include `vto` (pinch-off/threshold voltage), `beta` (transconductance parameter in A/V²), `lambda` (channel-length modulation in 1/V), `rd` (drain resistance in Ω), `rs` (source resistance in Ω), `cgs` (zero-bias G-S capacitance in F), `cgd` (zero-bias G-D capacitance in F), `pb` (gate junction potential in V), `is` (gate saturation current in A), `fc` (forward-bias depletion capacitance coefficient), `b` (doping tail parameter), `kf` (flicker noise coefficient), `af` (flicker noise exponent), and `tnom` (parameter measurement temperature in °C). Built-in models: `2N5457` (and `J2N5457`) `njf`, `J201` `njf`, and `2N5460` `pjf`.
 - **`model mosfet <name> nmos|pmos`**: typed MOSFET device models (`nmos` for N-channel, `pmos` for P-channel). Built-in models: `IRF540` (`nmos` VDMOS), `IRF9540` (`pmos` VDMOS), `2N7000` (`nmos`), `BSS84` (`pmos`), and `KESSETSU_PMOS_V1` (`pmos`).
 - **`subcircuit opamp <name> (in_p,in_n,vcc,vee,out)`**: typed op-amp macromodels with required `gain` and `bandwidth` plus optional `rail_headroom`, `slew_rate`, and `rout` physical parameters. Built-in models: `KESSETSU_OPAMP_V1`, `KESSETSU_OPAMP_V2`, `LM358`, and `TL072`.
@@ -390,7 +390,7 @@ after an external `opamp`). Names are matched case-insensitively but emitted usi
 declared spelling. Unknown names, duplicates, missing library defaults and unit mismatches
 fail closed; the library body is never rewritten.
 
-Development Web builds allow explicit local selection in View → Circuit details.
+Web Hub allows explicit local selection in **View → Circuit details…**.
 Only the portable self-contained Ngspice profile can simulate in the browser;
 PSpice compatibility/unsupported constructs require native CLI. Files stay in memory,
 not in drafts/shares/exports. See the [model catalog](model-catalog.md) for complete

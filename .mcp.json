@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "kessetsu": {
+      "command": "kess",
+      "args": ["mcp"]
+    }
+  }
+}

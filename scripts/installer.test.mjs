@@ -26,17 +26,27 @@ case "$destination" in *.sha256) cp "$KESSETSU_FIXTURE_ARCHIVE.sha256" "$destina
       encoding: 'utf8', env: { ...process.env, PATH: `${tools}:${process.env.PATH}`, KESSETSU_TEST_OS: system, KESSETSU_TEST_ARCH: arch, KESSETSU_FIXTURE_ARCHIVE: archive },
     });
   }
-  function bundle(target, wrongBinaryHash = false) {
+  function bundle(target, wrongBinaryHash = false, uppercaseCrlf = false) {
     const source = mkdtempSync(join(fixture, 'bundle-'));
     const name = `kessetsu-v1.0.0-${target}`;
     const stage = join(source, name);
     mkdirSync(stage);
     const binary = '#!/bin/sh\nprintf "kess 1.0.0\\n"\n';
     writeFileSync(join(stage, 'kess'), binary); chmodSync(join(stage, 'kess'), 0o755);
-    writeFileSync(join(stage, 'release-manifest.json'), JSON.stringify({ schema_version: 'kessetsu.release.v1', version: '1.0.0', target, executable: 'kess', executable_sha256: wrongBinaryHash ? '0'.repeat(64) : createHash('sha256').update(binary).digest('hex') }, null, 2));
+    const binaryHash = wrongBinaryHash ? '0'.repeat(64) : createHash('sha256').update(binary).digest('hex');
+    writeFileSync(join(stage, 'release-manifest.json'), JSON.stringify({
+      schema_version: 'kessetsu.release.v1',
+      version: '1.0.0',
+      target,
+      executable: 'kess',
+      executable_sha256: uppercaseCrlf ? binaryHash.toUpperCase() : binaryHash,
+    }, null, 2));
     const archive = join(source, `${name}.tar.gz`);
     execFileSync('tar', ['-czf', archive, '-C', source, name]);
-    const checksum = `${createHash('sha256').update(readFileSync(archive)).digest('hex')}  ${name}.tar.gz\n`;
+    const archiveHash = createHash('sha256').update(readFileSync(archive)).digest('hex');
+    const checksum = uppercaseCrlf
+      ? `${archiveHash.toUpperCase()}  ${name}.tar.gz\r\n`
+      : `${archiveHash}  ${name}.tar.gz\n`;
     writeFileSync(`${archive}.sha256`, checksum);
     return archive;
   }
@@ -45,8 +55,10 @@ case "$destination" in *.sha256) cp "$KESSETSU_FIXTURE_ARCHIVE.sha256" "$destina
     const archive = bundle(target);
     let result = invoke(root, system, arch, archive);
     assert.equal(result.status, 0, result.stderr);
+    assert.doesNotMatch(result.stdout, /Open a NEW terminal/);
+    assert.match(result.stdout, /PATH was not changed/);
     const initial = readlinkSync(join(root, 'bin/kess'));
-    result = invoke(root, system, arch, archive);
+    result = invoke(root, system, arch, bundle(target, false, true));
     assert.equal(result.status, 0, result.stderr);
     const updated = readlinkSync(join(root, 'bin/kess'));
     assert.notEqual(initial, updated);
@@ -60,7 +72,14 @@ case "$destination" in *.sha256) cp "$KESSETSU_FIXTURE_ARCHIVE.sha256" "$destina
     assert.match(result.stderr, /Executable checksum mismatch/);
     assert.equal(readlinkSync(join(root, 'bin/kess')), updated);
   }
-  let result = invoke(join(fixture, 'unsupported'), 'Linux', 'aarch64');
+  const locked = join(fixture, 'locked');
+  mkdirSync(locked);
+  writeFileSync(join(locked, '.kessetsu-install'), 'kessetsu.install.v1\n');
+  mkdirSync(join(locked, '.install-lock'));
+  let result = invoke(locked, 'Linux', 'x86_64', bundle('linux-x86_64'));
+  assert.notEqual(result.status, 0);
+  assert.match(result.stderr, /\.install-lock/);
+  result = invoke(join(fixture, 'unsupported'), 'Linux', 'aarch64');
   assert.notEqual(result.status, 0); assert.match(result.stderr, /Unsupported platform/);
   const unmanaged = join(fixture, 'unmanaged'); mkdirSync(unmanaged); writeFileSync(join(unmanaged, 'keep'), 'keep');
   result = invoke(unmanaged); assert.notEqual(result.status, 0); assert.match(result.stderr, /Unmanaged directory/);

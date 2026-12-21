@@ -42,10 +42,13 @@ try {
 }
 finally { Pop-Location }
 
-$forbiddenPatterns = @("*.spice", "*.asc", "*.kicad_sch", "*.kessetsu.json")
+$forbiddenPatterns = @("*.spice", "*.asc", "*.kicad_sch", "*.kessetsu.json", "*.kessetsu.lock")
+$allowedGenerated = @("examples/assignment-amplifier/reference_design.kessetsu.lock")
 $trackedGenerated = @()
 foreach ($pattern in $forbiddenPatterns) {
-    $trackedGenerated += @(& git -C $repoRoot ls-files $pattern | Where-Object { $_ -and -not $_.StartsWith("core/tests/fixtures/") })
+    $trackedGenerated += @(& git -C $repoRoot ls-files $pattern | Where-Object {
+        $_ -and -not $_.StartsWith("core/tests/fixtures/") -and $allowedGenerated -notcontains $_
+    })
 }
 if ($trackedGenerated.Count -gt 0) { throw "Generated circuit artifacts are tracked unexpectedly: $($trackedGenerated -join ', ')" }
 Write-Host "Generated-artifact audit PASS."

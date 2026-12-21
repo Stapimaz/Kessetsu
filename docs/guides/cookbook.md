@@ -44,7 +44,6 @@ Copy this brief to an agent that can run your local terminal with CLI 1.1.0 or n
 The agent needs terminal access; a chat-only model can write a candidate, but cannot execute
 your local CLI. On macOS/Linux, install Ngspice before `kess test` as described on the
 [installation page](https://kessetsu.com/install/). Windows installer bundles include it.
-The installation page also offers a complete copyable version of this task.
 Machine readers can start from [llms.txt](https://kessetsu.com/llms.txt), which points to
 these same public guides; it does not provide a separate agent service.
 
@@ -59,10 +58,10 @@ assert peak(I(VIN)) < 1mA
 ```bash
 # A deliberately wrong target fails the evaluator-owned voltage requirements.
 kess tool divider --vin 12V --target 4V --lower 10k --load 10k --output divider.kess
-kess test divider.kess --requirements divider.kessreq --format json --force
+kess test divider.kess --requirements divider.kessreq --format json
 # Correct the candidate, keeping the requirement file unchanged.
 kess tool divider --vin 12V --target 3V --lower 10k --load 10k --output divider.kess --force
-kess test divider.kess --requirements divider.kessreq --format json --force
+kess test divider.kess --requirements divider.kessreq --format json
 kess render divider.kess --output divider.png
 kess export divider.kess --target kicad --output divider.kicad_sch
 ```
@@ -130,22 +129,25 @@ Open **File → Examples → Reusable Amplifiers**, or use the complete
 
 ```bash
 kess test examples/reusable_amplifiers.kess --format json
-kess test examples/reusable_amplifiers.kess --param second_gain=8 --format json --include ir --force
+kess test examples/reusable_amplifiers.kess --param second_gain=8 --format json --include ir
 ```
 
 The example cascades two instances of one non-inverting topology with nominal stage gains
 5 and 10, external ±12 V supplies and separate 10 kΩ loads. It measures each gain relative
 to that stage's input; the overall nominal gain is 50, not 10. Its feedback resistor is calculated as
 `(gain - 1) * reference`. The `second_gain=8` call deliberately fails the unchanged gain-10
-requirement (exit 4); the first instance remains independently configured. `--force` permits
-replacing the generated simulation artifact from the first call, not the original source.
-On subsequent file-based runs, use it only when replacing that output is intended.
+requirement (exit 4); the first instance remains independently configured. Re-running
+`kess test` refreshes the `.spice` netlist Kessetsu generated earlier automatically without
+requiring `--force`; `--force` is only needed to replace a file Kessetsu did not write.
 Editing a design setting must not silently rewrite its acceptance criteria.
 The `KESSETSU_OPAMP_V1` model is
-generic, not a manufacturer part. Its finite-gain, RC-pole model includes bandwidth and loading,
-but its supply pins are unused internally: it does not model rail-limited output swing,
-supply consumption or a realistic output-current limit. Use an appropriate external device model
-when those effects determine whether a design meets its requirements.
+generic, not a manufacturer part. Its finite-gain, RC-pole model connects to `vcc` and `vee`
+to enforce anti-windup supply-rail output clamping, but does not model rail headroom, slew
+rate, linear output resistance, supply-rail load/quiescent current, or a hard nonlinear
+output-current limit. Use `KESSETSU_OPAMP_V2`, `LM358`, or `TL072` when rail headroom, slew
+rate, and 50 Ω output resistance matter, or bind an appropriate external device model
+when supply current or manufacturer-specific behavior determines whether a design meets its
+requirements.
 A requested gain of 1 makes this resistor topology invalid; use a directly wired follower
 instead. The formula is not a guarantee for any requested gain or physical device.
 
@@ -171,7 +173,7 @@ settings materialized; save that source if you want to reopen or share the exact
 design. A command-line override alone does not edit the original file. For model dependencies,
 keep the existing exact package/resource bindings. KiCad/LTspice exports flatten block topology
 and do not preserve editable `.kess` module definitions; retain the source alongside exports.
-See [parameters and limits](../reference/language.md#independent-module-parameters)
+See [parameters and limits](../reference/language.md#named-quantities-and-arithmetic)
 and [root inputs](../reference/cli.md#root-parameter-inputs).
 
 ## Bias and operating point

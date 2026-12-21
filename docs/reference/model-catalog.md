@@ -1,8 +1,9 @@
 # Device and External Model Catalog
 
 Local external-model workflows require Kessetsu 1.2.0; typed instance parameters require
-Kessetsu 1.3.0. In Kessetsu 1.6.0, the built-in device catalog covers generic diodes,
-Zener breakdown diodes, BJTs, JFETs, MOSFETs, switches, and multi-stage op-amp macromodels.
+Kessetsu 1.3.0. Kessetsu's built-in device catalog covers generic diodes, LEDs, Zener
+breakdown diodes, generic and clean-room datasheet-anchored BJTs (`BC337`, `BD139`/`BD140`,
+`TIP31C`/`TIP32C`), JFETs, MOSFETs, switches, and multi-stage op-amp macromodels.
 This reference documents both built-in models and characterized external models.
 Model identity, simulation evidence, and physical-device accuracy remain distinct.
 
@@ -70,7 +71,7 @@ statement/nesting counts. These are resource ceilings, not a hard aggregate memo
   - Open-loop gain `gain = 100k` (100 dB), dominant-pole gain-bandwidth product `gbw = 1MHz` (`GBW=1MHz`), slew-rate limiting `slew_rate = 500k` V/s (`SR=0.5V/us`), asymmetric supply-rail saturation headroom (`vdrop_high=1.5V` below `vcc`, `vdrop_low=20mV` above `vee` for single-supply ground-sensing operation), and linear output resistance `rout = 50 Ω`.
 - **`TL072` (JFET-input op-amp macromodel):**
   - Open-loop gain `gain = 200k` (106 dB), dominant-pole gain-bandwidth product `gbw = 3MHz` (`GBW=3MHz`), slew-rate limiting `slew_rate = 13M` V/s (`SR=13V/us`), symmetric supply-rail saturation headroom (`vdrop_high=1.5V` below `vcc`, `vdrop_low=1.5V` above `vee`), and linear output resistance `rout = 50 Ω`.
-- **Boundary note:** `KESSETSU_OPAMP_V2`, `LM358`, and `TL072` accurately model asymmetric/symmetric rail saturation headroom, mid-supply internal reference (`0.5*(V(vcc)+V(vee))`), dominant pole (`GBW`), slew rate (`SR`), and linear output resistance (`rout = 50 Ω`). They are behavioral macromodels, not transistor-level manufacturer netlists: they do **not** model a hard nonlinear output-current limit, input bias/offset currents, crossover distortion, common-mode phase reversal, quiescent supply bias currents, or thermal/SOA shutdown.
+- **Boundary note:** `KESSETSU_OPAMP_V1`, `KESSETSU_OPAMP_V2`, `LM358`, and `TL072` are behavioral macromodels, not transistor-level manufacturer netlists. `KESSETSU_OPAMP_V2`, `LM358`, and `TL072` model asymmetric/symmetric rail saturation headroom, mid-supply internal reference (`0.5*(V(vcc)+V(vee))`), dominant pole (`GBW`), slew rate (`SR`), and linear output resistance (`rout = 50 Ω`). All built-in op-amp macromodels sense `vcc` and `vee` voltages without drawing current—they draw **zero supply-rail current** from `vcc`/`vee` even under output load, so rail current, `supply_power`, and `efficiency` on op-amp supplies are not modeled. They also do **not** model a hard nonlinear output-current limit, input bias/offset currents, crossover distortion, common-mode phase reversal, quiescent supply bias currents, or thermal/SOA shutdown.
 
 ### Built-in generic JFET models
 
@@ -83,7 +84,7 @@ Kessetsu provides built-in generic JFET models for N-channel and P-channel junct
 
 - **Diodes and LEDs:** `1N4148` (small-signal), `1N4007` (rectifier), `1N5819` (Schottky barrier diode, `BV=40`, `IS=3.16e-5`, `N=1.08`), indicator LEDs (`LED_RED` ~1.8 V forward drop with `IS=9.3e-20`, `N=1.8`, `RS=4.2`, `EG=1.9`, `BV=5`; `LED_GREEN` ~2.1 V with `IS=1.2e-22`, `N=1.95`, `RS=4.5`, `EG=2.2`, `BV=5`; `LED_BLUE` ~3.0 V with `IS=2.5e-28`, `N=2.2`, `RS=6.0`, `EG=2.8`, `BV=5`; `LED_WHITE` ~3.1 V with `IS=1.0e-28`, `N=2.25`, `RS=6.5`, `EG=2.85`, `BV=5`), and Zeners below.
 - **BJTs:** `2N3904` (`npn`), `2N3906` (`pnp`), `2N2222` (`npn`), `BC547` (`npn`, `BF=400`), `BC557` (`pnp`, `BF=330`), `KESSETSU_POWER_NPN_V1`, and `KESSETSU_POWER_PNP_V1`.
-- **Datasheet-anchored BJTs:** `BC337` (`npn`, 800 mA driver), `BD139`/`BD140` (`npn`/`pnp`, 1.5 A, 80 V) and `TIP31C`/`TIP32C` (`npn`/`pnp`, 3 A, 100 V). These are Kessetsu-authored Gummel-Poon approximations (Apache-2.0, version `1.0.0`) fitted so that simulated hFE, VBE(on) and VCE(sat) fall inside the public datasheet limits at the datasheet test points (for example BD139 hFE 40–250 at 150 mA, TIP31C hFE 10–50 at 3 A). They are not manufacturer models: transition frequency, temperature behavior, safe operating area and ratings are not fitted or enforced, and a datasheet's hFE spread is wider than one model. Use them to choose and size parts; confirm critical behavior with the manufacturer model through `external_subcircuit` or a measured prototype.
+- **Clean-room datasheet-anchored BJTs:** `BC337` (`npn`, 800 mA driver), `BD139`/`BD140` (`npn`/`pnp`, 1.5 A, 80 V), and `TIP31C`/`TIP32C` (`npn`/`pnp`, 3 A, 100 V). These are clean-room Kessetsu-authored Gummel-Poon approximations (Apache-2.0, version `1.0.0`) fitted so that simulated hFE, VBE(on), and VCE(sat) fall inside the public datasheet limits at the datasheet test points (for example BD139 hFE 40–250 at 150 mA, TIP31C hFE 10–50 at 3 A). They are not manufacturer models: transition frequency, temperature behavior, safe operating area, and ratings are not fitted or enforced, and a datasheet's hFE spread is wider than one model. Use them to choose and size parts; confirm critical behavior with the manufacturer model through `external_subcircuit` or a measured prototype.
 - **MOSFETs:** `IRF540` (`nmos` power VDMOS), `IRF9540` (`pmos` power VDMOS, `pchan`, `Vto=-3.5`, `Kp=7.5`, `Lambda=0.015`, `Rd=0.11`, `Rs=0.06`), `2N7000` (`nmos`, `VTO=2.1`, `KP=0.15`), `BSS84` (`pmos`, `VTO=-1.7`, `KP=0.08`), and `KESSETSU_PMOS_V1`.
 
 ### `model jfet` parameter reference

@@ -1,0 +1,49 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.stapimaz/kessetsu",
+  "title": "Kessetsu",
+  "description": "Analog circuit ERC, Ngspice simulation, test benches, auto-schematics, and EDA exports.",
+  "version": "1.7.1",
+  "websiteUrl": "https://kessetsu.com/",
+  "repository": {
+    "url": "https://github.com/Stapimaz/Kessetsu",
+    "source": "github"
+  },
+  "packages": [
+    {
+      "registryType": "github",
+      "registryBaseUrl": "https://github.com",
+      "identifier": "Stapimaz/Kessetsu",
+      "version": "1.7.1",
+      "transport": {
+        "type": "stdio"
+      },
+      "packageArguments": [
+        {
+          "type": "positional",
+          "value": "mcp"
+        }
+      ],
+      "environmentVariables": [
+        {
+          "name": "KESSETSU_NGSPICE",
+          "description": "Optional absolute path to a trusted Ngspice executable overriding bundled or PATH discovery.",
+          "format": "filepath",
+          "isRequired": false
+        }
+      ]
+    }
+  ],
+  "_meta": {
+    "io.modelcontextprotocol.registry/publisher-provided": {
+      "license": "AGPL-3.0-only",
+      "executable": "kess",
+      "install": {
+        "guide": "https://kessetsu.com/install/",
+        "windows": "irm https://kessetsu.com/install.ps1 | iex",
+        "posix": "curl -fsSL https://kessetsu.com/install.sh | sh",
+        "releases": "https://github.com/Stapimaz/Kessetsu/releases/latest"
+      }
+    }
+  }
+}

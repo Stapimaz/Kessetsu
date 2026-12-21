@@ -104,7 +104,7 @@ generated source to continue. Source builds expose command details through `kess
 
 ## Research data
 
-Development builds can preview instrument-style CSV, preserve an explicitly mapped and
+Kessetsu can preview instrument-style CSV, preserve an explicitly mapped and
 unit-normalized dataset, and compare two imported scalar datasets without launching a
 simulator:
 
@@ -143,7 +143,7 @@ unit rules, missing-data behavior, comparison semantics, provenance and limits.
 
 ## Finite parameter fitting
 
-Development builds can score candidates from a completed parameter study against explicit
+Kessetsu can score candidates from a completed parameter study against explicit
 calibration and holdout-validation datasets:
 
 ```bash
@@ -216,8 +216,8 @@ Compiles the source, writes the SPICE file under the same output policy, and run
 The language supports `op`, `tran`, `ac`, and `dc` sweeps of independent voltage/current sources. Analysis arguments and physical units are validated during semantic conversion. Operating-point, transient, and AC analyses are unique; DC sweeps are unique per source. Unsupported, malformed, or ambiguous repeated analyses produce source-located `KES-C009`, and the simulator does not start.
 
 ```bash
-kess simulate examples/rc_low_pass.kess --force
-kess simulate examples/rc_low_pass.kess --measure "upper_cutoff(V(OUT),V(IN))" --measure "gain_at(V(OUT),V(IN),100Hz)" --format json --force
+kess simulate examples/rc_low_pass.kess
+kess simulate examples/rc_low_pass.kess --measure "upper_cutoff(V(OUT),V(IN))" --measure "gain_at(V(OUT),V(IN),100Hz)" --format json
 ```
 
 Repeatable `--measure <EXPR>` flags evaluate supported measurement expressions (using the same syntax and Core evaluator as `assert` metrics, without a comparator or threshold) directly into the top-level `measurements` map. When a circuit runs an Operating Point (`simulate op`) analysis and `measurements` would otherwise be empty, JSON output automatically populates `V(<net>)` and `I(<comp>)` scalars from the operating-point dataset.
@@ -227,16 +227,16 @@ Repeatable `--measure <EXPR>` flags evaluate supported measurement expressions (
 Evaluates source assertions after compilation and simulation. A simulation failure returns exit code `3`; an unsuccessful assertion result returns exit code `4`. A source with no assertions fails before simulator launch with `KES-T000` and exit code `4`; use `simulate` when no verification contract is intended.
 
 ```bash
-kess test examples/rc_low_pass.kess --force
+kess test examples/rc_low_pass.kess
 ```
 
 For a supervised agent or CI loop, keep requirements outside the editable design and pass an assertion-only `.kessreq` file:
 
 ```bash
-kess test design.kess --requirements limits.kessreq --format json --force
+kess test design.kess --requirements limits.kessreq --format json
 kess test design.kess --requirements limits.kessreq \
   --requirements-sha256 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef \
-  --format json --force
+  --format json
 ```
 
 External requirements use `kessetsu.requirements.v1`, allow only comments and `assert` statements, and are compiled by the same Core assertion semantics. The design must contain no inline assertions when `--requirements` is present; mixed ownership fails with `KES-R003`. JSON records the exact-byte SHA-256, count, and whether the caller pinned an expected digest. A mismatched or malformed digest fails with `KES-R004` before simulation. Hashes identify exactly which file was used; they separate ownership for review and CI, they do not stop someone with write access from changing both the file and the expected digest.
@@ -267,8 +267,8 @@ assert value(V(VOUT)) < 5.3V
 ```
 
 ```bash
-kess test design.kess --bench bench.kess --format json --force
-kess test design.cir --bench bench.kess --bench-sha256 <64 hex digits> --format json --force
+kess test design.kess --bench bench.kess --format json
+kess test design.cir --bench bench.kess --bench-sha256 <64 hex digits> --format json
 ```
 
 The design file supplies `module Regulator(vin, vout, gnd) { ... }` and any `model`, `subcircuit`, `external_subcircuit` or `model_include` declarations. It may also be a SPICE netlist whose `.SUBCKT` becomes the module. Only those declarations are composed into the bench; the design's own top-level sources, analyses and assertions are ignored (`KES-B004`, info), so an agent can keep a scratch harness in the same file.
@@ -378,7 +378,7 @@ published only after all files are written. See
 
 ## JSON Contract
 
-JSON stdout is exactly one JSON object for every invocation. Progress and simulator logs are never written to stdout. The default agent envelope is `kessetsu.cli.v1`. Kessetsu 1.6.0 compile reports use `kessetsu.compile.v9`, canonical schematics use `kessetsu.schematic.v3`, model manifests/locks use `kessetsu.models.v3`/`kessetsu.lock.v3`, simulation results use `kessetsu.simulation.v1`, engineering measurements use `kessetsu.measurement.v3`, assertion reports use `kessetsu.assertion.v1`, provided part-stress reports use `kessetsu.part-stress.v1`, external requirement sets use `kessetsu.requirements.v1`, finite fitting uses `kessetsu.fit.v1` plus `kessetsu.fit-result.v1`, portable folders use `kessetsu.research-package.v1`, capability discovery uses `kessetsu.capabilities.v1`, calculator outputs use `kessetsu.tool.v1`, and share links use `kessetsu.share_link.v1` (encoding `kessetsu.share.v1` URL payloads). Version 1.2.0 used compile v5/schematic v2/model v2/lock v2/measurement v2; 1.1.0 used compile v4/measurement v1. Active subcontracts appear in `domain_versions`. Resolved parameter/field provenance (`kessetsu.parameters.v1`) is opt-in through `--include ir`, not additional default JSON bulk.
+JSON stdout is exactly one JSON object for every invocation. Progress and simulator logs are never written to stdout. The default agent envelope is `kessetsu.cli.v1`. Current compile reports use `kessetsu.compile.v9`, canonical schematics use `kessetsu.schematic.v3`, model manifests/locks use `kessetsu.models.v3`/`kessetsu.lock.v3`, simulation results use `kessetsu.simulation.v1`, engineering measurements use `kessetsu.measurement.v3`, assertion reports use `kessetsu.assertion.v1`, provided part-stress reports use `kessetsu.part-stress.v1`, external requirement sets use `kessetsu.requirements.v1`, human-owned test benches use `kessetsu.bench.v1`, finite fitting uses `kessetsu.fit.v1` plus `kessetsu.fit-result.v1`, portable folders use `kessetsu.research-package.v1`, capability discovery uses `kessetsu.capabilities.v1`, calculator outputs use `kessetsu.tool.v1`, and share links use `kessetsu.share_link.v1` (encoding `kessetsu.share.v1` URL payloads). Version 1.2.0 used compile v5/schematic v2/model v2/lock v2/measurement v2; 1.1.0 used compile v4/measurement v1. Active subcontracts appear in `domain_versions`. Resolved parameter/field provenance (`kessetsu.parameters.v1`) is opt-in through `--include ir`, not additional default JSON bulk.
 
 See the [engineering-measurement contract](measurements.md) for assertion primitives, derived-metric formulas, analysis requirements, and sign conventions.
 

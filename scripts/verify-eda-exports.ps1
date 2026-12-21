@@ -4,7 +4,7 @@ param(
         'rc_filter', 'gain_stage', 'power_amplifier',
         'external_comparator', 'external_memristor',
         'loaded_filter', 'transistor_driver', 'reusable_filters', 'reusable_amplifiers',
-        'physical_handoff'
+        'physical_handoff', 'switched_sample_hold', 'current_sense_amplifier'
     )
 )
 
@@ -83,9 +83,14 @@ foreach ($name in $Fixtures) {
 
     & $kess export $source --target ltspice --output $ltspiceSchematic --force
     if ($LASTEXITCODE -ne 0) { throw "$name LTspice export failed." }
+    if (Test-Path -LiteralPath $ltspiceNetlist) { Remove-Item -LiteralPath $ltspiceNetlist -Force }
     $process = Start-Process -FilePath $ltspice -ArgumentList @('-netlist', $ltspiceSchematic) -Wait -PassThru -WindowStyle Hidden
     if ($process.ExitCode -ne 0 -or -not (Test-Path -LiteralPath $ltspiceNetlist)) {
         throw "$name did not open in LTspice (exit $($process.ExitCode))."
+    }
+    $ltspiceNetlistText = Get-Content -LiteralPath $ltspiceNetlist -Raw -Encoding UTF8
+    if ($ltspiceNetlistText -match '\bNC_\d+\b') {
+        throw "$name LTspice netlist has unconnected pin(s): $($Matches[0]). Check LTspice symbol pin coordinates in the exporter."
     }
 
     & $kess export $source --target schematic-json --output $schematicJson --force
@@ -97,6 +102,6 @@ foreach ($name in $Fixtures) {
     $schematic = Get-Content -LiteralPath $schematicJson -Raw -Encoding UTF8 | ConvertFrom-Json
     $handoff = Get-Content -LiteralPath $handoffJson -Raw -Encoding UTF8 | ConvertFrom-Json
     [xml]$kicadXml = Get-Content -LiteralPath $kicadNetlist -Raw -Encoding UTF8
-    Assert-EdaNetlists $schematic $handoff $kicadXml (Get-Content -LiteralPath $ltspiceNetlist -Raw -Encoding UTF8) (Get-Content -LiteralPath $canonicalSpice -Raw -Encoding UTF8) (Get-Content -LiteralPath $ltspiceSchematic -Raw -Encoding UTF8)
+    Assert-EdaNetlists $schematic $handoff $kicadXml $ltspiceNetlistText (Get-Content -LiteralPath $canonicalSpice -Raw -Encoding UTF8) (Get-Content -LiteralPath $ltspiceSchematic -Raw -Encoding UTF8)
     Write-Host "EDA smoke passed: $name"
 }

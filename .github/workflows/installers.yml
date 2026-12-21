@@ -4,6 +4,8 @@ on:
   push:
     branches: [main]
     paths: ['webapp/public/install.sh', 'webapp/public/install.ps1', 'scripts/installer.test.mjs', 'scripts/test-installer.ps1', '.github/workflows/installers.yml']
+  pull_request:
+    paths: ['webapp/public/install.sh', 'webapp/public/install.ps1', 'scripts/installer.test.mjs', 'scripts/test-installer.ps1', '.github/workflows/installers.yml']
 permissions:
   contents: read
 jobs:
