@@ -37,7 +37,7 @@
     "marked": "14.0.0",
     "oxlint": "^1.75.0",
     "rollup": "^4.62.4",
-    "typescript": "~6.0.2",
+    "typescript": "~7.1.2",
     "vite": "^8.3.5",
     "vitest": "^4.1.12"
   },
