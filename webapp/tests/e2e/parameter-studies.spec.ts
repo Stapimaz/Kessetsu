@@ -98,12 +98,14 @@ test('cancel/reopen/resume preserves completed evidence and rejects changed cons
         };
         if (w.__studyArmed && typeof message === 'object' && message !== null && (message as { type?: string }).type === 'run') {
           w.__studyRuns = (w.__studyRuns ?? 0) + 1;
-          if (w.__studyRuns === 2) {
+          // Run #1 is the simulator probe, Run #2 is Case 1 (renders .study-case-passed),
+          // so Run #3 is Case 2 — hold it until Stop study cancels the worker.
+          if (w.__studyRuns === 3) {
             w.__studyArmed = false;
             this.pendingTimer = window.setTimeout(() => {
               this.pendingTimer = null;
               send();
-            }, 3000);
+            }, 30_000);
             return;
           }
         }
@@ -133,6 +135,7 @@ test('cancel/reopen/resume preserves completed evidence and rejects changed cons
   spec.axes = []; spec.objective = null;
   spec.tolerances = { mode: 'monte_carlo', seed: 42, samples: 8, parameters: [{ parameter: 'resistance', relative: 0.05, distribution: 'uniform', group: null }] };
   await dialog.getByLabel('Open study file').setInputFiles({ name: 'seeded.kessstudy.json', mimeType: 'application/json', buffer: Buffer.from(JSON.stringify(spec)) });
+  await expect(page.getByTestId('simulation-summary')).toHaveAttribute('data-state', 'succeeded', { timeout: 30_000 });
   await page.evaluate(() => {
     const w = window as unknown as { __studyArmed?: boolean; __studyRuns?: number };
     w.__studyArmed = true;

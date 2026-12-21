@@ -60,7 +60,8 @@ for (const fixture of [
     await page.getByRole('menuitem', { name: /Circuit details/ }).click();
     await expect(dialog).toContainText('File required');
     await dialog.getByLabel(`Model file for ${fixture.alias}`).setInputFiles({ name: fixture.file, mimeType: 'text/plain', buffer: model });
-    await expect(dialog).toContainText('File selected');
+    await expect(dialog).toContainText('File selected · hash matches');
+    await expect(dialog).toContainText('Generated SPICE Netlist');
     await dialog.getByRole('button', { name: 'Clear files' }).click();
     await expect(dialog).toContainText('File required');
     await dialog.getByRole('button', { name: 'Close circuit details' }).click();
