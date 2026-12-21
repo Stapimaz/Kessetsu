@@ -70,7 +70,7 @@ jobs:
         run: npm run verify:runtime && npm run verify:deployment
       - name: Mark static output for GitHub Pages
         run: touch webapp/dist/.nojekyll
-      - uses: actions/configure-pages@v5
+      - uses: actions/configure-pages@v6
       - uses: actions/upload-pages-artifact@v5
         with:
           path: webapp/dist
