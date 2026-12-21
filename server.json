@@ -3,7 +3,7 @@
   "name": "io.github.stapimaz/kessetsu",
   "title": "Kessetsu",
   "description": "Analog circuit ERC, Ngspice simulation, test benches, auto-schematics, and EDA exports.",
-  "version": "1.7.1",
+  "version": "1.8.0",
   "websiteUrl": "https://kessetsu.com/",
   "repository": {
     "url": "https://github.com/Stapimaz/Kessetsu",
@@ -14,7 +14,7 @@
       "registryType": "github",
       "registryBaseUrl": "https://github.com",
       "identifier": "Stapimaz/Kessetsu",
-      "version": "1.7.1",
+      "version": "1.8.0",
       "transport": {
         "type": "stdio"
       },

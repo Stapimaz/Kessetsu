@@ -6,22 +6,24 @@
 
 ```text
 $ kess test examples/assignment-amplifier/agent-designs/claude-opus-5.5.kess --bench examples/assignment-amplifier/bench.kess
-[PASS] KES-T001 gain_at(V(OUT),V(IN),1kHz) >= 1000 (actual: 1143.8)
+[PASS] KES-T001 gain_at(V(OUT),V(IN),1kHz) >= 1000 (actual: 1147)
 ...
-[PASS] KES-T003 lower_cutoff(V(OUT),V(IN),1kHz) <= 20 Hz (actual: 4.518 Hz)
-[PASS] KES-T004 upper_cutoff(V(OUT),V(IN),1kHz) >= 20 kHz (actual: 697.2 kHz)
-[PASS] KES-T005 output_power(V(OUT),RL,10ms,20ms) >= 2 W (actual: 2.897 W)
-[PASS] KES-T006 thd(V(OUT),1kHz,10ms,20ms,hann) < 3 % (actual: 0.36 %)
-[PASS] KES-T007 supply_power(V(VCC),I(VP),V(VEE),I(VN),10ms,20ms) <= 10 W (actual: 8.382 W)
+[PASS] KES-T003 lower_cutoff(V(OUT),V(IN),1kHz) <= 20 Hz (actual: 4.503 Hz)
+[PASS] KES-T004 upper_cutoff(V(OUT),V(IN),1kHz) >= 20 kHz (actual: 615.7 kHz)
+[PASS] KES-T005 output_power(V(OUT),RL,10ms,20ms) >= 2 W (actual: 2.943 W)
+[PASS] KES-T006 thd(V(OUT),1kHz,10ms,20ms,hann) < 3 % (actual: 0.338 %)
+[PASS] KES-T007 supply_power(V(VCC),I(VP),V(VEE),I(VN),10ms,20ms) <= 10 W (actual: 8.442 W)
 ...
-[PASS] KES-T009 impedance(V(OUT2),I(VT),1kHz) <= 2 Ω (actual: 1.026 Ω)
+[PASS] KES-T009 impedance(V(OUT2),I(VT),1kHz) <= 2 Ω (actual: 1.076 Ω)
 ...
+[PASS] KES-T012 value(V(OUT)) > -250 mV (actual: 45.69 mV)
+[PASS] KES-T013 value(V(OUT)) < 250 mV (actual: 45.69 mV)
 [SUCCESS] All assertions passed.
 ```
 
-That output checks a four-stage discrete audio amplifier (±15 V, 8 Ω) against all eleven assertions of a human-owned test bench (`examples/assignment-amplifier/bench.kess`). Fresh Claude and Gemini agents each designed a passing discrete topology through `kess mcp` in under five minutes while prevented by the bench's `dut` policy from using ideal sources, op-amps, or invented models. Both agent designs, the bench, and a reference design live in [`examples/assignment-amplifier`](examples/assignment-amplifier/).
+That output checks a four-stage discrete audio amplifier (±15 V, 8 Ω) against all thirteen assertions of a human-owned test bench (`examples/assignment-amplifier/bench.kess`). Fresh Claude and Gemini agents each designed a passing discrete topology through `kess mcp` in under five minutes while prevented by the bench's `dut` policy from using ideal sources, op-amps, or invented models. Both agent designs, the bench, and a reference design live in [`examples/assignment-amplifier`](examples/assignment-amplifier/).
 
-![Kessetsu Web Hub workspace showing source, schematic, and simulation plots](docs/assets/web-hub-workspace.png)
+![Kessetsu Web Hub showing the four-stage discrete audio amplifier source, auto-generated schematic, and 9 passing Ngspice requirements](docs/assets/web-hub-workspace.png)
 
 - **Courses & labs:** check your own circuit against an instructor-owned bench (`--bench`), catch wiring and bias errors before the breadboard, and generate a Markdown performance table (`--report`) that preserves an empty hand-calculation column beside every simulated result.
 - **Engineers & CI:** keep existing SPICE netlists (`.SUBCKT` works directly as a design under test), lock supplies, loads, and limits in a bench or `.kessreq` file, and run `kess test --format json` locally or in CI.
@@ -85,7 +87,7 @@ Read the [documentation](https://kessetsu.com/docs/) and [changelog](https://kes
 - Export all nine visual, machine, EDA, and physical-handoff formats, or share a compressed URL fragment compatible with `kess share`
 - Start from the [voltage divider](https://kessetsu.com/tools/voltage-divider/), [RC filter](https://kessetsu.com/tools/rc-lowpass/), [non-inverting op-amp](https://kessetsu.com/tools/non-inverting-opamp/), or [Zener regulator](https://kessetsu.com/tools/zener-regulator/) calculators, run parameter studies, compare local CSV lab captures, or review hash-bound external agent proposals locally
 
-![Power amplifier simulation with 12 passing requirements](docs/assets/web-hub-power-amplifier.png)
+![Power amplifier simulation with interactive ΔV/I/P probing, quick-tweak, and 12 passing requirements](docs/assets/web-hub-power-amplifier.png)
 
 ## Manual installation & build from source
 

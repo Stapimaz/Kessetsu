@@ -4,6 +4,35 @@ All notable changes are documented here. Kessetsu follows [Semantic Versioning](
 
 ## [Unreleased]
 
+## [1.8.0] - 2026-12-21
+
+Release 1.8.0 hardens test-bench integrity, replaces every legacy-provenance built-in device model with clean-room datasheet-anchored Apache-2.0 approximations, fixes schematic symbols and multi-stage BJT/MOSFET routing, upgrades KiCad and LTspice exports for real desktop workflows, reuses the browser Ngspice Worker for responsive quick-tweak reruns, and refreshes the website, installers, MCP metadata, and documentation.
+
+### Trust, ERC, and measurements
+
+- **Bench integrity (`KES-B002` / `KES-C008`):** `simulate` and `assert` statements inside any module body (parameterized or non-parameterized) are now rejected during elaboration and bench composition so a design under test cannot inject or preempt bench analyses.
+- **`--bench` on `render` and `export`:** `kess render`, `kess export`, `kessetsu_render_schematic`, and `kessetsu_export` now accept `--bench` / `--bench-sha256` (`bench` / `bench_path` / `bench_sha256`). Rendering or exporting a module-only file with zero instantiated components now fails explicitly with `KES-X020` instead of writing a blank image or empty EDA file.
+- **Structural ERC (`KES-E010`):** Built-in, packaged, and user `subcircuit opamp` macromodels now treat only `out` as DC-referenced (catching floating AC-coupled op-amp inputs), reserving opaque DC treatment for external `.lib` subcircuits. Circuits without any ground net no longer skip `KES-E010`.
+- **Time-weighted transient metrics:** `average`/`avg`, `rms`, `clipping`, and `frequency` mean thresholds now integrate with `time_weighted_average` on non-uniform Ngspice transient timesteps, matching `output_power` and `signal_rms`. Assertion failure details now read `measured <actual> failed <op> <limit>` instead of inverting the operator.
+- **Flagship amplifier bench:** Added quiescent DC output offset bounds (`-250 mV` to `+250 mV`, 13 checks total) to `examples/assignment-amplifier/bench.kess`, added a browser-ready single-file showcase (`examples/discrete_audio_amplifier.kess`), fixed the saturated bias in `examples/common_emitter.kess`, and separated clock/data edges in `examples/switched_sample_hold.kess`.
+
+### Built-in models
+
+- **Clean-room datasheet-anchored models:** Replaced all 20 legacy-provenance built-in cards (`2N3904`, `2N3906`, `2N2222`, `BC547`, `BC557`, `1N4148`, `1N4007`, `1N5819`, `LED_*`, `IRF540`, `IRF9540`, `2N7000`, `BSS84`, `2N5457`/`J2N5457`, `2N5460`, `J201`) with Kessetsu-authored Apache-2.0 datasheet-anchored approximations, removing the vendor `mfg=IR` token from `IRF540` and fixing the Level-1 `CGSO`/`CGDO` unit bug on `2N7000` and `BSS84` by modeling both as VDMOS devices with realistic pF-scale gate capacitance.
+
+### Schematic engine and EDA exports
+
+- **SVG symbols & multi-stage routing:** Fixed `VoltageSource` (`+`/`−` polarity in all orientations), centered `Ground` bars, dynamically sized signal-net flags, clean horizontal-hop crossing bridges, and Zener/Schottky/LED diode glyphs. Fixed BJT/MOSFET `2×2` catalog bounds and stage flow analysis so 4-pin MOSFETs and all three four-stage discrete audio amplifier designs (`reference_design`, `claude-opus-5.5`, `gemini-4-neon`) render with verified connectivity and zero quality issues.
+- **KiCad `.kicad_sch`:** Replaced empty placeholder boxes with recognizable symbol graphics for every component family, exposed pin names on active/op-amp/comparator/device symbols, marked abstract simulation sources `(in_bom no) (on_board no)`, auto-selected `A4`–`A1` sheet sizes, and aligned net label stubs with pin sides.
+- **LTspice `.asc`:** Fixed `sw.asy`, `e.asy`, and `g.asy` pin coordinates (eliminating floating switch/dependent-source control pins and inverted `g.asy` polarity), translated Ngspice `? :` op-amp rail expressions to LTspice `if(cond,a,b)`, emitted resolved numeric `.ic` values with `FLAG` labels, fixed `couple` (`K`) inductor naming, and spaced multi-line directives cleanly. Verified with real KiCad 10 and LTspice 24.1.9 netlist and `-b` simulation smoke runs.
+- **Standalone SPICE & decoupled exports:** `ExportFormat::Spice` now emits standard `.op`/`.ac`/`.tran`/`.dc` + `.end` without internal Ngspice runner `.control`/`wrdata`/`quit` plumbing. `Spice`, `BomCsv` (now grouped by exact canonical values directly from Circuit IR), and `HandoffJson` exports are no longer blocked by schematic routing failures.
+
+### Web Hub, landing, installers, and MCP ecosystem
+
+- **Web Hub responsiveness & UX:** Reused the warm Ngspice Web Worker across sequential runs (terminating only on cancel/timeout/crash), preserved previous schematics and dimmed stale plots while typing instead of blanking on every keystroke, added the `4-Stage Discrete Amp` preset plus Source toolbar Examples selector and `Paste SPICE` shortcut, added 1-click sample SPICE netlists, `10px` wire click hit-targets, dismissible probing hints, `OP`/`AC`/`DC`/`Transient` tab labels, collapsible simulator logs, dark scrollbars (`color-scheme: dark`), and fixed mobile/tablet layouts (including `/tools/` grid overflow and mobile `#editor` panel order).
+- **Landing, screenshots & social card:** Added top-bar GitHub & open-source visibility, replaced the landing hero with an instant-paint real 4-stage amplifier bench output, fixed `WebHubPreview` blank scroll-gating and `7px` source text, regenerated v1.8.0 workspace screenshots, and added a dedicated `1200×630` `og-kessetsu.png` card and `apple-touch-icon.png`.
+- **Installers, macOS discovery & MCP:** Removed unauthenticated `api.github.com` rate-limit calls from `install.ps1` (using release redirects and TLS 1.2), cleaned up launcher backup files, added `/opt/homebrew/bin/ngspice` and `/usr/local/bin/ngspice` fallback discovery for macOS GUI MCP clients, added MCP tool `annotations` and `2025-03-26` protocol negotiation, added root `server.json`, `.mcp.json`, `CODE_OF_CONDUCT.md`, PR/Issue templates, Dependabot, gated GitHub Pages deployment on passing `CI`, and updated Vite to `8.4.5` addressing [GHSA-p4f5-76q4-ffq7](https://github.com/advisories/GHSA-p4f5-76q4-ffq7).
+
 ## [1.7.1] - 2026-12-11
 
 Maintenance update after testing the 1.7.0 release from a fresh install. Language syntax and machine-contract schema versions are unchanged from 1.7.0.

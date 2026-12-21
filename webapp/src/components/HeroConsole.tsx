@@ -14,13 +14,13 @@ interface BenchCheckRow {
 // Real `kess test` output from examples/assignment-amplifier/agent-designs/claude-opus-5.5.kess
 // evaluated against the unchanged human-owned examples/assignment-amplifier/bench.kess.
 const checks: readonly BenchCheckRow[] = [
-  { code: 'KES-T001', expr: 'gain_at(V(OUT),V(IN),1kHz)', limit: '>= 1000', actual: '1143.8' },
+  { code: 'KES-T001', expr: 'gain_at(V(OUT),V(IN),1kHz)', limit: '>= 1000', actual: '1147' },
   { code: 'KES-T003', expr: 'lower_cutoff(V(OUT),V(IN),1kHz)', limit: '<= 20 Hz', actual: '4.50 Hz' },
-  { code: 'KES-T004', expr: 'upper_cutoff(V(OUT),V(IN),1kHz)', limit: '>= 20 kHz', actual: '697 kHz' },
-  { code: 'KES-T005', expr: 'output_power(V(OUT),RL)', limit: '>= 2 W', actual: '2.90 W' },
-  { code: 'KES-T006', expr: 'thd(V(OUT),1kHz)', limit: '< 3 %', actual: '0.36 %' },
-  { code: 'KES-T007', expr: 'supply_power(VCC,VEE)', limit: '<= 10 W', actual: '8.38 W' },
-  { code: 'KES-T009', expr: 'impedance(V(OUT2),I(VT),1kHz)', limit: '<= 2 Ω', actual: '1.03 Ω' },
+  { code: 'KES-T004', expr: 'upper_cutoff(V(OUT),V(IN),1kHz)', limit: '>= 20 kHz', actual: '616 kHz' },
+  { code: 'KES-T005', expr: 'output_power(V(OUT),RL)', limit: '>= 2 W', actual: '2.94 W' },
+  { code: 'KES-T006', expr: 'thd(V(OUT),1kHz)', limit: '< 3 %', actual: '0.34 %' },
+  { code: 'KES-T007', expr: 'supply_power(VCC,VEE)', limit: '<= 10 W', actual: '8.44 W' },
+  { code: 'KES-T009', expr: 'impedance(V(OUT2),I(VT),1kHz)', limit: '<= 2 Ω', actual: '1.08 Ω' },
 ];
 
 const step = (index: number) => ({ '--step': index }) as CSSProperties;
@@ -86,7 +86,7 @@ export function HeroConsole() {
             </span>
           ))}
           <span className="check-row check-more muted" style={step(checks.length)}>
-            +4 checks passed: gain &lt;= 1300 · Zin &gt;= 2 kΩ · swing &gt;= ±8 V
+            +6 checks passed: gain &lt;= 1300 · Zin &gt;= 2 kΩ · swing &gt;= ±8 V · DC offset &lt;= 250 mV
           </span>
         </pre>
         <div className="console-artifacts">
@@ -95,7 +95,7 @@ export function HeroConsole() {
           <span style={step(2)}>Exports: KiCad · LTspice · SVG · BOM</span>
         </div>
         <div className="console-result">
-          <span><Check size={15} /> 11 / 11 bench checks passed</span>
+          <span><Check size={15} /> 13 / 13 bench checks passed</span>
           <small>Ngspice · 4 min 46 s via kess mcp</small>
         </div>
       </div>

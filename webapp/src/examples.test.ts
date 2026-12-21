@@ -21,6 +21,7 @@ describe('Web Hub Example Showcase Presets', () => {
     'rc',
     'gain',
     'power',
+    'discrete_amp',
     'filters',
     'amplifiers',
     'comparator',

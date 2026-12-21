@@ -500,6 +500,9 @@ export function WorkspaceApp() {
                   <button role="menuitem" aria-label={examples.power.label} onClick={() => selectExample('power')}>
                     <strong>{examples.power.label}</strong><small>{examples.power.description}</small>
                   </button>
+                  <button role="menuitem" aria-label={examples.discrete_amp.label} onClick={() => selectExample('discrete_amp')}>
+                    <strong>{examples.discrete_amp.label}</strong><small>{examples.discrete_amp.description}</small>
+                  </button>
                   <span className="menu-group-label">Switched circuits</span>
                   <button role="menuitem" aria-label={examples.sample_hold.label} onClick={() => selectExample('sample_hold')}>
                     <strong>{examples.sample_hold.label}</strong><small>{examples.sample_hold.description}</small>

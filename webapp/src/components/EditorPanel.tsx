@@ -14,7 +14,7 @@ export interface SymbolRevealRequest {
 
 const EXAMPLE_GROUPS: ReadonlyArray<{ label: string; ids: readonly ExampleId[] }> = [
   { label: 'Fundamentals', ids: ['rc', 'zener'] },
-  { label: 'Amplifiers & Sensors', ids: ['gain', 'lm358_pwm_led', 'current_sense', 'power'] },
+  { label: 'Amplifiers & Sensors', ids: ['gain', 'lm358_pwm_led', 'current_sense', 'power', 'discrete_amp'] },
   { label: 'Switched & Reusable', ids: ['sample_hold', 'filters', 'amplifiers'] },
   { label: 'Models & Studies', ids: ['comparator', 'memristor', 'study_filter', 'study_driver'] },
 ];
