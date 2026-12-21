@@ -1,4 +1,4 @@
-import { Activity, RotateCcw, Square, X, Zap } from 'lucide-react';
+import { Activity, LoaderCircle, RotateCcw, Square, X, Zap } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState, type Dispatch, type SetStateAction } from 'react';
 import type { CircuitIrSummary, SchematicSummary, SimulationState, SourceFeedback } from '../domain';
 import type { Analysis, AssertionResult, BrowserEvaluation, Dataset } from '../simulation/types';
@@ -27,6 +27,7 @@ interface Props {
   state: SimulationState;
   hasSimulationAttempt: boolean;
   message: string;
+  simulationRawLog?: { stdout: string; stderr: string } | null;
   evaluation: BrowserEvaluation | null;
   compileSucceeded: boolean;
   sourceFeedback: SourceFeedback | null;
@@ -675,10 +676,24 @@ function DatasetView({
   );
 }
 
+function analysisTabLabel(kind: Dataset['kind']): string {
+  switch (kind) {
+    case 'operating_point':
+      return 'OP';
+    case 'ac':
+      return 'AC';
+    case 'dc_sweep':
+      return 'DC';
+    case 'transient':
+      return 'Transient';
+  }
+}
+
 export function ResultsPanel({
   state,
   hasSimulationAttempt,
   message,
+  simulationRawLog = null,
   evaluation,
   compileSucceeded,
   sourceFeedback,
@@ -710,6 +725,8 @@ export function ResultsPanel({
     [circuitIr, extraPlotSignals, schematic, selected],
   );
   const summary = evaluation?.assertions.summary;
+  const isCheckingSource = sourceFeedback?.title === 'Checking source';
+  const resultsStale = datasets.length > 0 && state !== 'succeeded' && state !== 'running';
   const showFirstRunGuide = !sourceFeedback && simulationConfigured && state === 'idle'
     && (message.startsWith('Run the simulation') || message.startsWith('This starter circuit') || message.startsWith('Imported from SPICE'));
   const needsAnalysis = !sourceFeedback && !simulationConfigured;
@@ -720,16 +737,27 @@ export function ResultsPanel({
   const statusText = useMemo(() => {
     if (sourceFeedback) return sourceFeedback.title;
     if (!simulationConfigured) return 'No analysis configured';
+    if (state === 'running') return message;
+    if (resultsStale) return 'Out of date — Run again';
     if (summary && summary.total > 0) return `${summary.passed}/${summary.total} requirements passed · ${evaluation?.simulation.simulator.version}`;
     if (state === 'succeeded') return `Simulation complete · ${evaluation?.simulation.simulator.version}`;
-    if (state === 'running') return message;
     if (state === 'failed') return 'Failed';
     if (state === 'cancelled') return 'Cancelled';
-    if (message.startsWith('Simulation results are out of date')) return 'Results out of date';
+    if (message.startsWith('Simulation results are out of date')) return 'Out of date — Run again';
     if (message.startsWith('Model bindings changed')) return 'Results out of date';
     if (message.startsWith('Add a simulation command')) return 'Not configured';
     return 'Ready';
-  }, [evaluation?.simulation.simulator.version, message, state, summary, sourceFeedback, simulationConfigured]);
+  }, [evaluation?.simulation.simulator.version, message, resultsStale, state, summary, sourceFeedback, simulationConfigured]);
+
+  const effectiveLog = simulationRawLog ?? evaluation?.simulation.raw_log ?? null;
+  const warnings = evaluation?.simulation.warnings ?? [];
+  const logSections = [
+    warnings.length > 0 ? `Warnings:\n${warnings.join('\n')}` : '',
+    effectiveLog?.stderr?.trim() ? `Simulator stderr:\n${effectiveLog.stderr.trim()}` : '',
+    effectiveLog?.stdout?.trim() ? `Simulator output:\n${effectiveLog.stdout.trim()}` : '',
+  ].filter(Boolean);
+  const showSimulatorLog = (state === 'failed' && (logSections.length > 0 || Boolean(message)))
+    || warnings.length > 0;
 
   return (
     <section className="workspace-panel results-panel" aria-label="Circuit simulation" data-testid="simulation-summary" data-state={state}>
@@ -744,35 +772,57 @@ export function ResultsPanel({
       <div className="results-body">
         {datasets.length > 0 ? (
           <>
-            <div className="analysis-tabs" role="tablist" aria-label="Analysis results">
-              {datasets.map((dataset, index) => (
-                <button
-                  key={dataset.index}
-                  role="tab"
-                  aria-selected={datasetIndex === index}
-                  onClick={() => setDatasetIndex(index)}
-                  data-testid="dataset-kind"
-                >{dataset.data.kind.replace('_', ' ')}</button>
-              ))}
-            </div>
-            {selected && augmentedSelectedData && (
-              <DatasetView
-                key={selected.index}
-                dataset={augmentedSelectedData}
-                analysis={selected.analysis}
-                assertions={evaluation?.assertions.assertions ?? []}
-                selectedSignal={selectedSignal}
-                onSelectedSignalChange={onSelectedSignalChange}
-                overlaySignals={overlaySignals}
-                onOverlaySignalsChange={onOverlaySignalsChange}
-              />
+            {(resultsStale || state === 'running') && (
+              <div className="results-stale-banner" role="status">
+                <span>
+                  {state === 'running' && <LoaderCircle size={13} className="simulation-running-spinner" />}
+                  {state === 'running'
+                    ? message
+                    : isCheckingSource
+                      ? 'Checking source changes…'
+                      : 'Simulation results are out of date — Run again to update.'}
+                </span>
+                {resultsStale && compileSucceeded && simulationConfigured && (
+                  <button type="button" className="simulation-run-button run-button" onClick={onRun}>
+                    <Zap size={12} /><span>Run again</span>
+                  </button>
+                )}
+              </div>
             )}
+            <div className={resultsStale || state === 'running' ? 'results-stale-content' : undefined}>
+              <div className="analysis-tabs" role="tablist" aria-label="Analysis results">
+                {datasets.map((dataset, index) => (
+                  <button
+                    key={dataset.index}
+                    role="tab"
+                    aria-selected={datasetIndex === index}
+                    onClick={() => setDatasetIndex(index)}
+                    data-testid="dataset-kind"
+                  >{analysisTabLabel(dataset.data.kind)}</button>
+                ))}
+              </div>
+              {selected && augmentedSelectedData && (
+                <DatasetView
+                  key={selected.index}
+                  dataset={augmentedSelectedData}
+                  analysis={selected.analysis}
+                  assertions={evaluation?.assertions.assertions ?? []}
+                  selectedSignal={selectedSignal}
+                  onSelectedSignalChange={onSelectedSignalChange}
+                  overlaySignals={overlaySignals}
+                  onOverlaySignalsChange={onOverlaySignalsChange}
+                />
+              )}
+            </div>
           </>
         ) : <div className={`result-empty result-${state}`}>
-          <Activity size={28} className={state === 'running' ? 'simulation-running-icon' : undefined} />
+          {state === 'running'
+            ? <LoaderCircle size={28} className="simulation-running-spinner" aria-hidden="true" />
+            : <Activity size={28} aria-hidden="true" />}
           {sourceFeedback && <strong>{sourceFeedback.title}</strong>}
           {needsAnalysis && <strong>Add an analysis to simulate</strong>}
           {showFirstRunGuide && <strong>Ready to simulate</strong>}
+          {state === 'running' && <strong>Running local Ngspice</strong>}
           <p>{displayedMessage}</p>
           {sourceFeedback?.actionLabel && <button className="secondary-button" onClick={onResolveSource}>{sourceFeedback.actionLabel}</button>}
           {needsAnalysis && <div className="simulation-help">
@@ -788,8 +838,16 @@ export function ResultsPanel({
             <button type="button" className="simulation-run-button run-button result-empty-run" onClick={onRun}><Zap size={13} /><span>Simulate circuit</span></button>
           </div>}
         </div>}
+        {showSimulatorLog && (
+          <details className="simulator-log-drawer">
+            <summary>
+              Simulator log{warnings.length > 0 ? ` (${warnings.length} ${warnings.length === 1 ? 'warning' : 'warnings'})` : ''}
+            </summary>
+            <pre>{logSections.length > 0 ? logSections.join('\n\n') : message}</pre>
+          </details>
+        )}
         {state === 'succeeded' && summary?.total === 0 && <p className="simulation-help">Simulation completed without requirement checks. Add <code>assert</code> statements in Source to test measurable limits. <a href={`${import.meta.env.BASE_URL}docs/reference/simulation-and-assertions/`} target="_blank" rel="noreferrer">Learn about assertions</a></p>}
-        {!!evaluation?.assertions.assertions.length && <div className="requirements-wrap">
+        {!!evaluation?.assertions.assertions.length && <div className={`requirements-wrap${resultsStale || state === 'running' ? ' results-stale-content' : ''}`}>
           <p className="plot-explanation">Requirement measurements and limits are listed below, not drawn as instantaneous waveform limits.</p>
           <table className="requirements-table" aria-label="Engineering requirements">
             <thead><tr><th>Status</th><th>Requirement</th><th>Measured</th><th>Limit</th></tr></thead>

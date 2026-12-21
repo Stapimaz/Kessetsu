@@ -1,3 +1,4 @@
+:root { color-scheme: dark; }
 .docs-layout { display: grid; grid-template-columns: 228px minmax(0, 1fr); gap: 40px; margin: 36px auto; width: min(1140px, calc(100% - 48px)); }
 .docs-article { min-width: 0; color: #b9c8da; line-height: 1.75; overflow-wrap: anywhere; }
 .docs-sidebar { color: #b9c8da; font-size: 13px; }
@@ -29,9 +30,13 @@
 .docs-article blockquote { border-left: 3px solid #2cc7b5; margin: 20px 0; padding: 10px 18px; background: #0f1620; border-radius: 0 6px 6px 0; }
 .public-noscript { max-width: 900px; margin: 24px auto; padding: 16px; color: #b9c8da; }
 .public-noscript a { color: #50d8c9; }
+@media (max-width: 900px) {
+  .docs-page .landing-header { flex-wrap: wrap; gap: 10px 16px; padding-block: 10px; }
+  .docs-page .landing-nav { display: flex; flex-wrap: wrap; gap: 8px 14px; }
+}
 @media (max-width: 600px) {
   .docs-layout { margin: 24px auto; width: calc(100% - 30px); }
   .docs-article pre { padding: 12px; }
-  .docs-page .landing-header { gap: 12px; }
-  .docs-page .landing-nav { display: flex; gap: 12px; }
+  .docs-page .landing-header { gap: 8px 12px; }
+  .docs-page .landing-nav { display: flex; flex-wrap: wrap; gap: 8px 14px; }
 }

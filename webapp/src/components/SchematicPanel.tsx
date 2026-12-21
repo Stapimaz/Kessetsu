@@ -187,6 +187,8 @@ function componentKind(kind: string | Record<string, unknown> | undefined) {
   return Object.keys(kind)[0]?.replaceAll('_', ' ') ?? 'Component';
 }
 
+const TIP_DISMISSED_KEY = 'kessetsu.schematic-tip-dismissed.v1';
+
 export function SchematicPanel({
   schematic,
   circuitIr,
@@ -210,10 +212,19 @@ export function SchematicPanel({
   const [navigatorOpen, setNavigatorOpen] = useState(false);
   const [query, setQuery] = useState('');
   const [tweakDraft, setTweakDraft] = useState('');
+  const [tipDismissed, setTipDismissed] = useState(() => {
+    try { return globalThis.localStorage?.getItem(TIP_DISMISSED_KEY) === '1'; }
+    catch { return false; }
+  });
   const documentRef = useRef<HTMLDivElement>(null);
   const { zoom, pan } = view;
   const activeComponent = hoveredComponent ?? (selection?.type === 'component' ? selection.id : null);
   const reset = () => setView({ zoom: 1, pan: { x: 0, y: 0 } });
+  const dismissTip = () => {
+    setTipDismissed(true);
+    try { globalThis.localStorage?.setItem(TIP_DISMISSED_KEY, '1'); }
+    catch { /* Optional preference. */ }
+  };
 
   const irComponents = useMemo(() => new Map(
     (circuitIr?.components ?? []).map((component) => [component.id, component]),
@@ -416,7 +427,28 @@ export function SchematicPanel({
     setSelection(null);
     setNavigatorOpen(false);
     setQuery('');
+    setView({ zoom: 1, pan: { x: 0, y: 0 } });
   }, [documentRevision]);
+
+  useEffect(() => {
+    const root = documentRef.current;
+    if (!root || !svg) return;
+    if (root.querySelector('polyline.wire-hit')) return;
+    const svgNs = 'http://www.w3.org/2000/svg';
+    for (const wire of root.querySelectorAll<SVGPolylineElement>('polyline.wire[data-net]')) {
+      const points = wire.getAttribute('points');
+      const net = wire.getAttribute('data-net');
+      if (!points || net === null) continue;
+      const hit = document.createElementNS(svgNs, 'polyline');
+      hit.setAttribute('class', 'wire-hit');
+      hit.setAttribute('data-net', net);
+      hit.setAttribute('points', points);
+      hit.setAttribute('fill', 'none');
+      hit.setAttribute('stroke', 'transparent');
+      hit.setAttribute('stroke-width', '10');
+      wire.parentNode?.insertBefore(hit, wire);
+    }
+  }, [svg]);
 
   useEffect(() => {
     setHoveredComponent(null);
@@ -492,12 +524,13 @@ export function SchematicPanel({
   };
 
   const svgMarkup = useMemo(() => ({ __html: svg }), [svg]);
+  const isCheckingRetained = Boolean(svg && sourceFeedback?.title === 'Checking source');
 
   return (
     <section className="workspace-panel schematic-panel" aria-label="Canonical schematic">
       <PanelHeader controls={panelControls} icon={<CircuitBoard size={15} />} title="Schematic">
-        <span className={`quality-badge ${schematic?.quality.passed ? 'quality-pass' : ''}`}>
-          {schematic?.connectivity.verified ? 'Connectivity verified' : sourceFeedback?.title ?? 'Waiting'}
+        <span className={`quality-badge ${!isCheckingRetained && schematic?.quality.passed ? 'quality-pass' : ''}`}>
+          {isCheckingRetained ? 'Checking…' : schematic?.connectivity.verified ? 'Connectivity verified' : sourceFeedback?.title ?? 'Waiting'}
         </span>
         <div className="icon-actions" aria-label="Schematic view">
           <button
@@ -602,7 +635,7 @@ export function SchematicPanel({
         {svg ? (
           <div
             ref={documentRef}
-            className="schematic-document"
+            className={`schematic-document${isCheckingRetained ? ' is-checking' : ''}`}
             data-testid="canonical-schematic"
             data-quality={schematic?.quality.passed ? 'pass' : 'warning'}
             data-selected-component={selection?.type === 'component' ? selection.id : undefined}
@@ -616,8 +649,21 @@ export function SchematicPanel({
           {sourceFeedback?.actionLabel && <button className="secondary-button" onClick={onResolveSource}>{sourceFeedback.actionLabel}</button>}
         </div>}
 
+        {svg && selection === null && !navigatorOpen && !tipDismissed && (
+          <div
+            className="schematic-discovery-tip"
+            role="note"
+            onPointerDown={(event) => event.stopPropagation()}
+          >
+            <span>Tip: click any component or wire to inspect ΔV / I / P or tweak values (-10% / +10%)</span>
+            <button type="button" aria-label="Dismiss schematic tip" onClick={dismissTip}>
+              <X size={12} />
+            </button>
+          </div>
+        )}
+
         {svg && navigatorOpen && <aside className="schematic-navigator" aria-label="Schematic inspector" onPointerDown={(event) => event.stopPropagation()} onWheel={(event) => event.stopPropagation()} onKeyDown={(event) => { if (event.key.startsWith('Arrow')) event.stopPropagation(); }}>
-          <header><div><strong>{selection ? 'Inspect' : 'Navigate'}</strong><small>{components.length} components · {nets.length} nets</small></div><button aria-label="Close schematic inspector" onClick={() => setNavigatorOpen(false)}><X size={14} /></button></header>
+          <header><div><strong>{selection ? 'Inspect' : 'Navigate'}</strong><small>{components.length} components · {nets.length} nets</small></div><button aria-label="Close schematic inspector" onClick={() => { setNavigatorOpen(false); setSelection(null); }}><X size={14} /></button></header>
           <label className="navigator-search"><Search size={13} /><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="Find component or net" /></label>
 
           {selectedComponent && <div className="inspector-content">

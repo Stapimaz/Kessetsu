@@ -17,6 +17,16 @@ export class SimulationTimeoutError extends Error {
   }
 }
 
+export class SimulationExecutionError extends Error {
+  readonly rawLog?: { stdout: string; stderr: string };
+
+  constructor(message: string, rawLog?: { stdout: string; stderr: string }) {
+    super(message);
+    this.name = 'SimulationExecutionError';
+    this.rawLog = rawLog;
+  }
+}
+
 export class BrowserSimulationRunner {
   private worker: Worker | null = null;
   private nextId = 1;
@@ -29,9 +39,10 @@ export class BrowserSimulationRunner {
     this.workerFactory = workerFactory;
   }
 
-  private createWorker() {
-    this.worker?.terminate();
-    this.worker = this.workerFactory();
+  private ensureWorker() {
+    if (!this.worker) {
+      this.worker = this.workerFactory();
+    }
     return this.worker;
   }
 
@@ -43,29 +54,36 @@ export class BrowserSimulationRunner {
       onProgress?: (progress: RunnerProgress) => void;
     } = {},
   ): Promise<SimulationResult> {
-    this.cancel();
+    if (this.activeId !== null) {
+      this.cancel();
+    }
     const id = this.nextId++;
     this.activeId = id;
-    const worker = this.createWorker();
+    const worker = this.ensureWorker();
     const timeoutMs = Math.max(1, options.timeoutMs ?? 30_000);
 
     return new Promise((resolve, reject) => {
-      const timeout = globalThis.setTimeout(() => {
-        if (this.activeId !== id) return;
-        finish();
-        reject(new SimulationTimeoutError(timeoutMs));
-      }, timeoutMs);
-      this.activeTimeout = timeout;
-      this.rejectActive = reject;
-
-      const finish = () => {
+      const finish = (terminateWorker: boolean) => {
         globalThis.clearTimeout(timeout);
-        worker.terminate();
-        if (this.worker === worker) this.worker = null;
+        if (terminateWorker) {
+          worker.terminate();
+          if (this.worker === worker) this.worker = null;
+        } else {
+          worker.onmessage = null;
+          worker.onerror = null;
+        }
         if (this.activeId === id) this.activeId = null;
         if (this.activeTimeout === timeout) this.activeTimeout = null;
         if (this.rejectActive === reject) this.rejectActive = null;
       };
+
+      const timeout = globalThis.setTimeout(() => {
+        if (this.activeId !== id) return;
+        finish(true);
+        reject(new SimulationTimeoutError(timeoutMs));
+      }, timeoutMs);
+      this.activeTimeout = timeout;
+      this.rejectActive = reject;
 
       worker.onmessage = (event: MessageEvent<WorkerResponse>) => {
         const message = event.data;
@@ -74,13 +92,17 @@ export class BrowserSimulationRunner {
           options.onProgress?.(message);
           return;
         }
-        finish();
-        if (message.type === 'result') resolve(message.result);
-        else reject(new Error(message.message));
+        if (message.type === 'result') {
+          finish(false);
+          resolve(message.result);
+        } else {
+          finish(true);
+          reject(new SimulationExecutionError(message.message, message.rawLog));
+        }
       };
       worker.onerror = (event) => {
         if (this.activeId !== id) return;
-        finish();
+        finish(true);
         reject(new Error(event.message || 'Simulation worker crashed'));
       };
       const request: WorkerRequest = {
@@ -94,6 +116,7 @@ export class BrowserSimulationRunner {
   }
 
   cancel() {
+    if (this.activeId === null) return;
     const reject = this.rejectActive;
     this.activeId = null;
     if (this.activeTimeout !== null) globalThis.clearTimeout(this.activeTimeout);
@@ -106,5 +129,7 @@ export class BrowserSimulationRunner {
 
   dispose() {
     this.cancel();
+    this.worker?.terminate();
+    this.worker = null;
   }
 }

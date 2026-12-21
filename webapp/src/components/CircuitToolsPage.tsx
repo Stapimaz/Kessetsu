@@ -1,5 +1,6 @@
 import { ArrowRight, Download, Share2, Terminal } from 'lucide-react';
 import { useEffect, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import { countEvent } from '../analytics';
 import type { CompileReport, ModelManifest } from '../domain';
 import { downloadTextFile, stageToolCircuit } from '../document';
 import { encodeShareFragment } from '../share';
@@ -124,8 +125,9 @@ function ToolsShell({ children }: { children: ReactNode }) {
       <nav className="landing-nav" aria-label="Circuit tools navigation">
         <a href={`${import.meta.env.BASE_URL}tools/`}>Calculators</a>
         <a href={`${import.meta.env.BASE_URL}docs/`}>Docs</a>
+        <a href="https://github.com/Stapimaz/Kessetsu" target="_blank" rel="noreferrer">GitHub</a>
       </nav>
-      <a className="button button-compact button-secondary" href={`${import.meta.env.BASE_URL}#editor`}>Open editor <ArrowRight size={15} /></a>
+      <a className="button button-compact button-secondary" href={`${import.meta.env.BASE_URL}#editor`}>Open Web Hub <ArrowRight size={15} /></a>
     </header>
     <div className="tools-content">{children}</div>
     <footer className="landing-footer tools-footer">
@@ -134,6 +136,7 @@ function ToolsShell({ children }: { children: ReactNode }) {
         <a href={`${import.meta.env.BASE_URL}#editor`}>Web Hub</a>
         <a href={`${import.meta.env.BASE_URL}docs/`}>Docs</a>
         <a href={`${import.meta.env.BASE_URL}install/`}>CLI &amp; MCP</a>
+        <a href="https://github.com/Stapimaz/Kessetsu">GitHub</a>
       </nav>
     </footer>
   </main>;
@@ -160,12 +163,15 @@ export function CircuitToolsPage({ toolId }: { toolId: ToolId }) {
   const [series, setSeries] = useState<ValueSeries>('e24');
   const [calculator, setCalculator] = useState<ToolCalculator | null>(null);
   const [result, setResult] = useState<ToolResult | null>(null);
+  const [resultSeries, setResultSeries] = useState<ValueSeries>('e24');
+  const [previewSvg, setPreviewSvg] = useState('');
+  const [stale, setStale] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [shareNotice, setShareNotice] = useState('');
-  const shareCoreRef = useRef<{
+  const coreRef = useRef<{
     schemaVersion: string;
-    modelManifestFor(source: string): ModelManifest | null;
+    compile(source: string): { manifest: ModelManifest | null; svg: string };
   } | null>(null);
 
   useEffect(() => {
@@ -174,12 +180,16 @@ export function CircuitToolsPage({ toolId }: { toolId: ToolId }) {
     void import('kessetsu-core').then(async (core) => {
       await core.default();
       if (!mounted) return;
-      shareCoreRef.current = {
+      const compile = (source: string) => {
+        const compiled = core.compile_kessetsu_with_resources(source, {}) as CompileReport;
+        return {
+          manifest: compiled.ir?.model_manifest ?? null,
+          svg: compiled.schematic?.connectivity.verified && compiled.schematic_svg ? compiled.schematic_svg : '',
+        };
+      };
+      coreRef.current = {
         schemaVersion: core.compile_schema_version(),
-        modelManifestFor: (source: string) => {
-          const compiled = core.compile_kessetsu_with_resources(source, {}) as CompileReport;
-          return compiled.ir?.model_manifest ?? null;
-        },
+        compile,
       };
       const runCalc: ToolCalculator = (request: Record<string, unknown>) => core.calculate_circuit_tool(request) as ToolResult;
       setCalculator(() => runCalc);
@@ -187,7 +197,11 @@ export function CircuitToolsPage({ toolId }: { toolId: ToolId }) {
         const defaultInputs = Object.fromEntries(definition.fields.map((field) => [field.key, field.value]));
         const request = buildToolRequest(toolId, defaultInputs, 'e24');
         const initialCalculation = runCalc(request);
-        if (initialCalculation.schema_version === 'kessetsu.tool.v1') setResult(initialCalculation);
+        if (initialCalculation.schema_version === 'kessetsu.tool.v1') {
+          setResult(initialCalculation);
+          setResultSeries('e24');
+          setPreviewSvg(compile(initialCalculation.source).svg);
+        }
       } catch { /* Initial preview calculation is optional; manual Calculate still reports any error. */ }
     }).catch((cause: unknown) => mounted && setError(`Could not load the calculation engine: ${String(cause)}`));
     return () => { mounted = false; };
@@ -200,11 +214,22 @@ export function CircuitToolsPage({ toolId }: { toolId: ToolId }) {
       const request = buildToolRequest(toolId, inputs, series);
       const calculation = calculator(request);
       if (calculation.schema_version !== 'kessetsu.tool.v1') throw new Error('Unsupported calculation contract');
-      setResult(calculation); setError(''); setNotice(''); setShareNotice('');
-    } catch (cause: unknown) { setResult(null); setError(String(cause)); }
+      setResult(calculation);
+      setResultSeries(series);
+      setPreviewSvg(coreRef.current ? coreRef.current.compile(calculation.source).svg : '');
+      setStale(false);
+      setError('');
+      setNotice('');
+      setShareNotice('');
+    } catch (cause: unknown) {
+      setResult(null);
+      setPreviewSvg('');
+      setStale(false);
+      setError(String(cause));
+    }
   };
   const openInEditor = () => {
-    if (!result) return;
+    if (!result || stale) return;
     try {
       stageToolCircuit(result.name, result.source);
       globalThis.location.assign(`${import.meta.env.BASE_URL}#editor`);
@@ -213,13 +238,14 @@ export function CircuitToolsPage({ toolId }: { toolId: ToolId }) {
     }
   };
   const copyShareLink = async () => {
-    if (!result || !shareCoreRef.current) return;
+    if (!result || stale || !coreRef.current) return;
     try {
-      const manifest = shareCoreRef.current.modelManifestFor(result.source);
-      const fragment = await encodeShareFragment(result.source, shareCoreRef.current.schemaVersion, manifest, result.name);
+      const { manifest } = coreRef.current.compile(result.source);
+      const fragment = await encodeShareFragment(result.source, coreRef.current.schemaVersion, manifest, result.name);
       const shareUrl = new URL(import.meta.env.BASE_URL || '/', globalThis.location.href);
       shareUrl.hash = fragment.slice(1);
       await navigator.clipboard.writeText(shareUrl.href);
+      countEvent('share-copied');
       setShareNotice('Share link copied.');
     } catch {
       setShareNotice('Could not copy link automatically. Open in editor to share.');
@@ -239,12 +265,18 @@ export function CircuitToolsPage({ toolId }: { toolId: ToolId }) {
           <span>{field.label}</span>
           <input type="text" aria-label={field.label} value={inputs[field.key]} required={!('optional' in field && field.optional)}
             spellCheck={false} aria-describedby={`${field.key}-hint`} onChange={(event) => {
-              setInputs((current) => ({ ...current, [field.key]: event.target.value })); setResult(null); setError(''); setNotice(''); setShareNotice('');
+              setInputs((current) => ({ ...current, [field.key]: event.target.value }));
+              if (result) setStale(true);
+              setError(''); setNotice(''); setShareNotice('');
             }} />
           <small id={`${field.key}-hint`}>{field.hint}</small>
         </label>)}
         <label className="tool-field"><span>Component values</span>
-          <select aria-label="Component values" value={series} onChange={(event) => { setSeries(event.target.value as ValueSeries); setResult(null); setError(''); setShareNotice(''); }}>
+          <select aria-label="Component values" value={series} onChange={(event) => {
+            setSeries(event.target.value as ValueSeries);
+            if (result) setStale(true);
+            setError(''); setShareNotice('');
+          }}>
             <option value="e24">E24 standard values</option><option value="e12">E12 standard values</option><option value="exact">Exact calculated values</option>
           </select><small>Nearest nominal values. This does not apply component tolerances.</small>
         </label>
@@ -255,21 +287,35 @@ export function CircuitToolsPage({ toolId }: { toolId: ToolId }) {
         <h2>{result ? 'Your circuit' : 'From calculation to circuit'}</h2>
         {!result && <p className="tool-empty">Enter your inputs and calculate to see selected components, achieved results and editable circuit source.</p>}
         {result && <>
-          <p className="tool-result-kind">Nominal analytical result · {series === 'exact' ? 'Exact values' : series.toUpperCase()}</p>
-          <div className="tool-components">{Object.entries(result.components).map(([name, value]) =>
-            <div key={name}><span>{name}</span><strong>{displayQuantity(value)}</strong>
-              {result.ideal_components[name] && <small>Ideal: {displayQuantity(result.ideal_components[name])}</small>}
-            </div>)}</div>
-          <dl className="tool-measurements">{Object.keys(resultLabels).filter((name) => name in result.results).map((name) =>
-            <div key={name}><dt>{resultLabels[name]}</dt><dd>{displayQuantity(result.results[name])}</dd></div>)}</dl>
-          <div className="tool-actions">
-            <button className="button button-primary" onClick={openInEditor}>Open in editor <ArrowRight size={16} /></button>
-            <button className="button button-secondary" onClick={() => downloadTextFile(result.source, `${definition.slug}.kess`)}><Download size={16} /> Download .kess</button>
-            <button className="button button-secondary" type="button" onClick={() => void copyShareLink()}><Share2 size={16} /> Copy share link</button>
-            {shareNotice && <span className="tool-notice" role="status">{shareNotice}</span>}
+          {stale && (
+            <p className="tool-stale-banner" role="status">
+              Values changed — click <strong>Calculate circuit</strong> to update.
+            </p>
+          )}
+          <div className={`tool-result-body${stale ? ' is-stale' : ''}`}>
+            <p className="tool-result-kind">Nominal analytical result · {resultSeries === 'exact' ? 'Exact values' : resultSeries.toUpperCase()}</p>
+            {previewSvg && (
+              <div
+                className="tool-schematic-preview"
+                aria-label="Generated schematic preview"
+                dangerouslySetInnerHTML={{ __html: previewSvg }}
+              />
+            )}
+            <div className="tool-components">{Object.entries(result.components).map(([name, value]) =>
+              <div key={name}><span>{name}</span><strong>{displayQuantity(value)}</strong>
+                {result.ideal_components[name] && <small>Ideal: {displayQuantity(result.ideal_components[name])}</small>}
+              </div>)}</div>
+            <dl className="tool-measurements">{Object.keys(resultLabels).filter((name) => name in result.results).map((name) =>
+              <div key={name}><dt>{resultLabels[name]}</dt><dd>{displayQuantity(result.results[name])}</dd></div>)}</dl>
+            <div className="tool-actions">
+              <button className="button button-primary" type="button" disabled={stale} onClick={openInEditor}>Open in editor <ArrowRight size={16} /></button>
+              <button className="button button-secondary" type="button" disabled={stale} onClick={() => downloadTextFile(result.source, `${definition.slug}.kess`)}><Download size={16} /> Download .kess</button>
+              <button className="button button-secondary" type="button" disabled={stale} onClick={() => void copyShareLink()}><Share2 size={16} /> Copy share link</button>
+              {shareNotice && <span className="tool-notice" role="status">{shareNotice}</span>}
+            </div>
+            <p className="tool-caption">Your previous browser circuit is retained under File → Restore previous circuit.</p>
+            <details className="tool-source"><summary>Generated circuit source</summary><pre>{result.source}</pre></details>
           </div>
-          <p className="tool-caption">Your previous browser circuit is retained under File → Restore previous circuit.</p>
-          <details className="tool-source"><summary>Generated circuit source</summary><pre>{result.source}</pre></details>
         </>}
       </section>
     </div>

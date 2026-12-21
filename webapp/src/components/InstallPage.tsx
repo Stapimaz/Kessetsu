@@ -1,14 +1,17 @@
 import { ArrowLeft, Check, Copy, ExternalLink } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
+import productVersionSource from '../../../VERSION?raw';
+import { analyticsEnabled } from '../analytics';
 import { BrandWordmark } from './BrandWordmark';
 import '../landing.css';
 import '../install.css';
 
 type SetupMode = 'mcp' | 'cli';
 type Platform = 'windows' | 'macos' | 'linux';
-type ClientTab = 'claude-code' | 'cursor' | 'vscode' | 'claude-desktop' | 'windsurf';
+type ClientTab = 'claude-code' | 'cursor' | 'vscode' | 'claude-desktop' | 'windsurf' | 'codex-cli' | 'gemini-cli';
 
 const origin = 'https://kessetsu.com';
+const productVersion = productVersionSource.trim();
 const verificationPrompt =
   'Check Kessetsu capabilities and simulate a 1 kHz RC low-pass filter (R1=1k, C1=159.15nF) to verify its -3 dB cutoff.';
 
@@ -33,18 +36,19 @@ const platforms: Record<Platform, { label: string; shell: string; command: strin
 const mcpServersConfig = '{\n  "mcpServers": {\n    "kessetsu": {\n      "command": "kess",\n      "args": ["mcp"]\n    }\n  }\n}';
 const vscodeMcpConfig = '{\n  "servers": {\n    "kessetsu": {\n      "type": "stdio",\n      "command": "kess",\n      "args": ["mcp"]\n    }\n  }\n}';
 
-const clientConfigs: Record<ClientTab, { label: string; commandLabel: string; command: string; pathHint: string }> = {
+const clientConfigs: Record<ClientTab, { label: string; commandLabel: string; command: string; pathHint: string; macGuiPathTip?: boolean }> = {
   'claude-code': {
     label: 'Claude Code',
     commandLabel: 'MCP registration command',
-    command: 'claude mcp add kessetsu -- kess mcp',
-    pathHint: 'Run in your terminal (registers in ~/.claude.json). Restart Claude Code if it was already open.',
+    command: 'claude mcp add -s user kessetsu -- kess mcp',
+    pathHint: 'Run in your terminal (registers at user scope in ~/.claude.json across all projects). Restart Claude Code if it was already open.',
   },
   cursor: {
     label: 'Cursor',
     commandLabel: 'Cursor MCP config',
     command: mcpServersConfig,
     pathHint: 'Save in .cursor/mcp.json (project) or ~/.cursor/mcp.json (global), then restart Cursor.',
+    macGuiPathTip: true,
   },
   vscode: {
     label: 'VS Code',
@@ -57,16 +61,38 @@ const clientConfigs: Record<ClientTab, { label: string; commandLabel: string; co
     commandLabel: 'Claude Desktop MCP config',
     command: mcpServersConfig,
     pathHint: 'Settings → Developer → Edit Config (%APPDATA%\\Claude\\claude_desktop_config.json on Windows; ~/Library/Application Support/Claude/claude_desktop_config.json on macOS).',
+    macGuiPathTip: true,
   },
   windsurf: {
     label: 'Windsurf',
     commandLabel: 'Windsurf MCP config',
     command: mcpServersConfig,
     pathHint: 'Add to ~/.codeium/windsurf/mcp_config.json, then click Refresh or restart Windsurf.',
+    macGuiPathTip: true,
+  },
+  'codex-cli': {
+    label: 'Codex CLI',
+    commandLabel: 'Codex CLI MCP registration command',
+    command: 'codex mcp add kessetsu -- kess mcp',
+    pathHint: 'Run in your terminal (adds [mcp_servers.kessetsu] to ~/.codex/config.toml).',
+  },
+  'gemini-cli': {
+    label: 'Gemini CLI',
+    commandLabel: 'Gemini CLI MCP registration command',
+    command: 'gemini mcp add kessetsu kess mcp',
+    pathHint: 'Run in your terminal (registers kessetsu under mcpServers in ~/.gemini/settings.json).',
   },
 };
 
-const clientOrder: ClientTab[] = ['claude-code', 'cursor', 'vscode', 'claude-desktop', 'windsurf'];
+const clientOrder: ClientTab[] = [
+  'claude-code',
+  'cursor',
+  'vscode',
+  'claude-desktop',
+  'windsurf',
+  'codex-cli',
+  'gemini-cli',
+];
 
 function initialPlatform(): Platform {
   const agent = globalThis.navigator.userAgent;
@@ -75,7 +101,7 @@ function initialPlatform(): Platform {
   return 'linux';
 }
 
-function CopyCommand({ command, label }: { command: string; label: string }) {
+function CopyCommand({ command, label, wrap = false }: { command: string; label: string; wrap?: boolean }) {
   const [state, setState] = useState<'idle' | 'copied' | 'manual'>('idle');
   const currentCommand = useRef(command);
   currentCommand.current = command;
@@ -87,7 +113,7 @@ function CopyCommand({ command, label }: { command: string; label: string }) {
   }, [state]);
   return (
     <div className="install-command-wrap">
-      <div className="install-command">
+      <div className={`install-command${wrap ? ' is-wrap' : ''}`}>
         <code>{command}</code>
         <button
           type="button"
@@ -122,11 +148,12 @@ export function InstallPage() {
   const selected = platforms[platform];
   const selectedClient = clientConfigs[clientTab];
   const base = import.meta.env.BASE_URL;
+  const scriptFile = platform === 'windows' ? 'install.ps1' : 'install.sh';
 
   useEffect(() => {
     setPlatform(initialPlatform());
     document.documentElement.dataset.theme = 'dark';
-    document.title = 'Install Kessetsu CLI — Kessetsu';
+    document.title = 'Install Kessetsu CLI & MCP — Kessetsu';
 
     const syncModeFromHash = () => {
       const hash = globalThis.location.hash;
@@ -152,6 +179,7 @@ export function InstallPage() {
         <nav className="landing-nav" aria-label="Installation navigation">
           <a href={`${base}#editor`}>Web Hub</a>
           <a href={`${base}docs/`}>Docs</a>
+          <a href="https://github.com/Stapimaz/Kessetsu" target="_blank" rel="noreferrer">GitHub</a>
         </nav>
       </header>
 
@@ -176,7 +204,7 @@ export function InstallPage() {
               onClick={() => setMode('mcp')}
             >
               <span id="tab-mode-mcp-title" className="install-mode-title">MCP (AI Agents)</span>
-              <span id="tab-mode-mcp-desc" className="install-mode-desc">Claude Code, Cursor, VS Code, Windsurf</span>
+              <span id="tab-mode-mcp-desc" className="install-mode-desc">Claude, Cursor, VS Code, Codex, Gemini</span>
             </button>
             <button
               type="button"
@@ -214,18 +242,33 @@ export function InstallPage() {
               <span className="install-step-badge">{selected.shell}</span>
             </div>
             <CopyCommand command={selected.command} label="installation command" />
+            <p className="install-trust-bar">
+              <span>No sudo · SHA-256 verified · <code>--no-path</code> supported</span>
+              <span aria-hidden="true">·</span>
+              <a href={`${base}${scriptFile}`}>View script</a>
+              <span aria-hidden="true">·</span>
+              <a href="https://github.com/Stapimaz/Kessetsu/releases/latest" target="_blank" rel="noreferrer">Manual release archive</a>
+              <span aria-hidden="true">·</span>
+              <a href="https://github.com/Stapimaz/Kessetsu#build-and-verification" target="_blank" rel="noreferrer">Build from source</a>
+              <span className="install-arch-note">Linux/Win x86_64, macOS Apple Silicon &amp; Intel</span>
+            </p>
             {platform === 'windows' && (
               <p className="install-note">Includes Kessetsu CLI, MCP server, and Ngspice 46 — no admin rights needed.</p>
             )}
             {platform === 'macos' && (
-              <p className="install-note">
-                Includes Kessetsu CLI and MCP server. For simulation, also install Ngspice: <code>brew install ngspice</code>.
-              </p>
+              <div className="install-ngspice-box">
+                <p className="install-note">Includes Kessetsu CLI and MCP server. For simulation, also install Ngspice (Homebrew):</p>
+                <CopyCommand command="brew install ngspice" label="macOS Ngspice command" />
+              </div>
             )}
             {platform === 'linux' && (
-              <p className="install-note">
-                Includes Kessetsu CLI and MCP server. For simulation, also install Ngspice: <code>sudo apt install ngspice</code>.
-              </p>
+              <div className="install-ngspice-box">
+                <p className="install-note">Includes Kessetsu CLI and MCP server. For simulation, also install Ngspice:</p>
+                <CopyCommand command="sudo apt-get update && sudo apt-get install ngspice" label="Linux Ngspice command" />
+                <p className="install-note">
+                  Fedora: <code>sudo dnf install ngspice</code> · Arch: <code>sudo pacman -S ngspice</code>
+                </p>
+              </div>
             )}
           </li>
 
@@ -251,6 +294,13 @@ export function InstallPage() {
                 <div className="install-client-panel" role="tabpanel" aria-label={selectedClient.label}>
                   <CopyCommand command={selectedClient.command} label={selectedClient.commandLabel} />
                   <p className="install-note">{selectedClient.pathHint}</p>
+                  {selectedClient.macGuiPathTip && (
+                    <p className="install-note install-gui-tip">
+                      <strong>macOS GUI tip:</strong> Desktop apps do not always inherit your shell <code>PATH</code>. If{' '}
+                      <code>{selectedClient.label}</code> cannot find <code>kess</code>, set <code>"command"</code> to your full path{' '}
+                      (<code>~/.local/bin/kess</code>, e.g. <code>/Users/&lt;you&gt;/.local/bin/kess</code>).
+                    </p>
+                  )}
                 </div>
               </li>
 
@@ -258,7 +308,7 @@ export function InstallPage() {
                 <div className="install-step-header">
                   <h2>Verify in your AI chat</h2>
                 </div>
-                <CopyCommand command={verificationPrompt} label="verification prompt" />
+                <CopyCommand command={verificationPrompt} label="verification prompt" wrap />
                 <p className="install-note">
                   Paste this prompt into your AI chat to confirm Ngspice and requirements work end-to-end.{' '}
                   <a href={`${base}docs/guides/agent-workflow/`}>Agent design workflow →</a>
@@ -300,14 +350,12 @@ export function InstallPage() {
             <div className="install-details-body">
               <p>
                 Read the script before running it:{' '}
-                <a href={`${base}${platform === 'windows' ? 'install.ps1' : 'install.sh'}`}>
-                  view {platform === 'windows' ? 'install.ps1' : 'install.sh'}
-                </a>
+                <a href={`${base}${scriptFile}`}>view {scriptFile}</a>
                 . The installer verifies SHA-256 release hashes before placing binaries in your user directory.
               </p>
               <p>
-                Or <a href="https://github.com/Stapimaz/Kessetsu/releases/latest">download release packages manually <ExternalLink size={12} /></a>{' '}
-                and add the <code>bin</code> folder to your user PATH.
+                Or <a href="https://github.com/Stapimaz/Kessetsu/releases/latest">download release packages manually <ExternalLink size={12} /></a>,{' '}
+                extract the complete archive and add the extracted folder to your user PATH.
               </p>
             </div>
           </details>
@@ -341,6 +389,26 @@ export function InstallPage() {
           </details>
         </section>
       </section>
+
+      <footer className="landing-footer" role="contentinfo">
+        <div>
+          <strong>Kessetsu {productVersion}</strong>
+          <span>
+            © 2026 Stapimaz ·{' '}
+            <a href="https://github.com/Stapimaz/Kessetsu/blob/main/LICENSE" target="_blank" rel="noreferrer">AGPL-3.0-only</a>{' '}
+            (generated circuits &amp; exports stay yours) ·{' '}
+            {analyticsEnabled ? 'Anonymous page counts, no cookies, never your circuits' : 'No telemetry'}
+          </span>
+        </div>
+        <nav aria-label="Footer navigation">
+          <a href={`${base}#editor`}>Web Hub</a>
+          <a href={`${base}docs/`}>Docs</a>
+          <a href={`${base}changelog/`}>Changelog</a>
+          <a href={`${base}tools/`}>Calculators</a>
+          <a href="https://github.com/Stapimaz/Kessetsu">GitHub</a>
+          <a href="https://github.com/Stapimaz/Kessetsu/issues">Feedback</a>
+        </nav>
+      </footer>
     </main>
   );
 }

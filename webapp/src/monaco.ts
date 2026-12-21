@@ -27,6 +27,7 @@ monaco.editor.defineTheme('kessetsu-dark', {
     { token: 'type', foreground: '67E8F9' },
     { token: 'function', foreground: 'FDE68A' },
     { token: 'number', foreground: 'A7F3D0' },
+    { token: 'string', foreground: 'FDBA74' },
     { token: 'comment', foreground: '64748B', fontStyle: 'italic' },
   ],
   colors: { 'editor.background': '#111722', 'editorLineNumber.foreground': '#526078' },

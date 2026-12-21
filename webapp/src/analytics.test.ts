@@ -15,6 +15,10 @@ describe('optional anonymous counting', () => {
     expect(analyticsEnabled).toBe(false);
     countPage('/');
     countEvent('simulation-succeeded');
+    countEvent('manual-simulation-run');
+    countEvent('example-switched');
+    countEvent('spice-converted');
+    countEvent('share-copied');
 
     expect(sendBeacon).not.toHaveBeenCalled();
     expect(fetchSpy).not.toHaveBeenCalled();

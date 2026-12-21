@@ -8,6 +8,7 @@
 }
 
 :root {
+  color-scheme: dark;
   font-family: Inter, ui-sans-serif, system-ui, -apple-system, sans-serif;
   color: #dbe5f5;
   background: #0a0e15;
@@ -140,7 +141,12 @@ button:focus-visible, select:focus-visible, a:focus-visible, [tabindex]:focus-vi
 .canvas-mode-button { height: 20px; display: inline-flex; align-items: center; gap: 4px; padding: 0 7px; border: 0; border-radius: 3.5px; color: #8b9bb4; background: transparent; cursor: pointer; font-size: 10px; font-weight: 600; transition: color 100ms ease, background 100ms ease; }
 .canvas-mode-button:hover { color: var(--text); background: #1a2536; }
 .canvas-mode-button.is-active { color: #5eead4; background: #162a33; box-shadow: inset 0 0 0 1px rgba(56, 218, 194, .28); }
-.editor-panel .panel-window-actions { margin-left: auto; }
+.editor-panel .panel-window-actions { margin-left: 0; }
+.source-header-tools { display: flex; align-items: center; gap: 6px; margin-left: auto; min-width: 0; }
+.source-example-select { height: 22px; min-width: 100px; max-width: 158px; padding: 0 6px; border: 1px solid #2a394e; border-radius: 4px; color: var(--text); background: #0e141f; font-size: 10.5px; cursor: pointer; }
+.source-example-select:hover { border-color: #3f5573; }
+.source-spice-button { height: 22px; display: inline-flex; flex: 0 0 auto; align-items: center; gap: 4px; padding: 0 7px; border: 1px solid #2b445e; border-radius: 4px; color: #bae6fd; background: #101b29; cursor: pointer; font-size: 10px; font-weight: 600; white-space: nowrap; }
+.source-spice-button:hover:not(:disabled) { border-color: #4678ad; color: #e0f2fe; background: #16263b; }
 .panel-window-actions { display: flex; gap: 1px; }
 .panel-window-actions button { width: 25px; height: 24px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 3px; color: #91a0b5; background: transparent; cursor: pointer; }
 .panel-window-actions button:hover { color: var(--text); background: #29364a; }
@@ -164,10 +170,15 @@ button:disabled { opacity: .45; cursor: not-allowed; }
 .schematic-surface { position: relative; min-height: 0; flex: 1; overflow: hidden; background-color: #171c24; cursor: grab; touch-action: none; }
 .schematic-surface.has-grid { background-image: radial-gradient(circle, rgba(148, 163, 184, .28) 1px, transparent 1.2px); background-size: 20px 20px; }
 .schematic-surface.is-dragging { cursor: grabbing; }
-.schematic-document { width: 100%; height: 100%; transform-origin: center; transition: transform 80ms ease-out; }
+.schematic-document { width: 100%; height: 100%; transform-origin: center; transition: transform 80ms ease-out, opacity 120ms ease; }
+.schematic-document.is-checking { opacity: .72; }
 .schematic-document svg { display: block; width: 100%; height: 100%; }
 .schematic-surface .schematic-document .sheet { fill: transparent; pointer-events: none; }
 .schematic-surface .schematic-document .wire { stroke: #74a9d8; pointer-events: stroke; cursor: pointer; }
+.schematic-surface .schematic-document .wire-hit { pointer-events: stroke; cursor: pointer; }
+.schematic-discovery-tip { position: absolute; z-index: 3; left: 10px; bottom: 10px; max-width: calc(100% - 20px); display: inline-flex; align-items: center; gap: 8px; padding: 5px 8px 5px 10px; border: 1px solid #293c53; border-radius: 6px; color: #b7c6db; background: rgba(12, 18, 28, .92); box-shadow: 0 6px 18px rgba(0, 0, 0, .35); font-size: 10.5px; line-height: 1.35; cursor: default; }
+.schematic-discovery-tip button { width: 20px; height: 20px; flex: 0 0 auto; display: grid; place-items: center; padding: 0; border: 0; border-radius: 4px; color: var(--muted); background: transparent; cursor: pointer; }
+.schematic-discovery-tip button:hover { color: var(--text); background: #233045; }
 .schematic-surface .schematic-document .junction { fill: #74a9d8; }
 .schematic-surface .schematic-document .component path,
 .schematic-surface .schematic-document .component rect,
@@ -284,10 +295,21 @@ button:disabled { opacity: .45; cursor: not-allowed; }
 .simulation-help p { margin: 6px 0; }
 .simulation-help a { color: #8dc7ff; }
 .simulation-running-icon { color: var(--accent); }
+.simulation-running-spinner { color: var(--accent); flex: 0 0 auto; animation: compile-spin 1s linear infinite; }
+@media (prefers-reduced-motion: reduce) {
+  .simulation-running-spinner { animation: none; }
+}
+.results-stale-banner { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; padding: 6px 10px; border: 1px solid #4d3e1e; border-radius: 6px; color: #fde68a; background: rgba(41, 32, 15, .85); font-size: 11px; }
+.results-stale-banner > span { display: inline-flex; align-items: center; gap: 6px; }
+.results-stale-content { opacity: .58; transition: opacity 150ms ease; }
+.simulator-log-drawer { margin-top: 10px; border: 1px solid var(--border); border-radius: 6px; background: #0c121b; font-size: 11px; }
+.simulator-log-drawer summary { padding: 7px 10px; color: var(--muted); cursor: pointer; font-weight: 600; }
+.simulator-log-drawer summary:hover { color: var(--text); }
+.simulator-log-drawer pre { max-height: 220px; overflow: auto; margin: 0; padding: 10px; border-top: 1px solid var(--border); color: #cbd5e1; white-space: pre-wrap; overflow-wrap: anywhere; font: 10.5px/1.5 ui-monospace, SFMono-Regular, Consolas, monospace; }
 .dialog-help-link { margin: 0 0 12px; font-size: 12px; }
 .dialog-help-link a { color: #8dc7ff; }
 .analysis-tabs { display: flex; gap: 4px; overflow-x: auto; margin-bottom: 6px; }
-.analysis-tabs button { border: 0; border-bottom: 2px solid transparent; border-radius: 0; color: var(--muted); background: transparent; padding: 5px 10px; cursor: pointer; text-transform: capitalize; font-size: 11.5px; }
+.analysis-tabs button { border: 0; border-bottom: 2px solid transparent; border-radius: 0; color: var(--muted); background: transparent; padding: 5px 10px; cursor: pointer; font-size: 11.5px; font-weight: 600; }
 .analysis-tabs button[aria-selected='true'] { border-color: var(--accent); color: var(--accent); background: var(--accent-dark); }
 .signal-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin-bottom: 6px; }
 .signal-picker { display: flex; align-items: center; gap: 6px; color: var(--muted); font-size: 11px; font-weight: 500; }
@@ -443,6 +465,9 @@ button.measurement-card.is-interactive:hover:not(:disabled) { border-color: #2c6
 .spice-pane-actions { display: flex; flex-wrap: wrap; gap: 5px; }
 .spice-pane-actions button { height: 24px; display: inline-flex; align-items: center; padding: 0 8px; border: 1px solid var(--border); border-radius: 5px; color: var(--text); background: var(--panel); cursor: pointer; font-size: 10.5px; }
 .spice-pane-actions button:hover { border-color: #3c526e; background: #1b2638; }
+.spice-sample-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; font-size: 10.5px; color: var(--muted); }
+.spice-sample-pill { height: 22px; padding: 0 8px; border: 1px solid #2b445e; border-radius: 999px; color: #bae6fd; background: #101b29; cursor: pointer; font-size: 10.5px; }
+.spice-sample-pill:hover { border-color: #4678ad; color: #e0f2fe; background: #16263b; }
 .spice-dialog-pane textarea { width: 100%; min-height: 230px; flex: 1; resize: vertical; padding: 9px 10px; border: 1px solid var(--border); border-radius: 6px; color: var(--text); background: #090e16; font: 11.5px/1.5 ui-monospace, monospace; }
 .spice-dialog-pane textarea::placeholder { color: #54657d; }
 .spice-dialog-pane textarea:focus { border-color: var(--accent); outline: 1px solid var(--accent); }
@@ -497,20 +522,27 @@ button.measurement-card.is-interactive:hover:not(:disabled) { border-color: #2c6
   .global-actions .artifact-bar > button span,
   .compile-status > span { display: none; }
   .workspace-layout, .resizable-workspace, .output-panels { display: flex; flex-direction: column; }
+  /* Place Schematic & Simulation above Source so mobile visitors immediately see the live circuit and plots. */
+  .output-panels { order: 1; }
+  .source-slot { order: 2; }
   .workspace-splitter { display: none; }
-  .panel-slot > .workspace-panel { height: 480px; }
-  .panel-slot > .editor-panel { height: 600px; }
-  .workspace-panel { min-height: 430px; }
-  .editor-panel { min-height: 600px; }
+  .panel-slot > .schematic-panel { height: 310px; min-height: 280px; }
+  .panel-slot > .results-panel { height: auto; min-height: 320px; }
+  .panel-slot > .editor-panel { height: 390px; min-height: 320px; }
+  .workspace-panel { min-height: 280px; }
   .bode-grid { grid-template-columns: 1fr; }
   .menu-popover { position: fixed; top: 43px; left: 8px; right: 8px; width: auto; max-height: calc(100dvh - 56px); overflow: auto; }
   .examples-menu { position: static; width: auto; max-height: none; margin-top: 4px; border-radius: 5px; box-shadow: none; }
 }
 
 @media (max-width: 640px) {
+  .workspace-header { flex-wrap: wrap; gap: 4px 6px; padding: 4px 6px; }
   .quality-badge { display: none; }
-  .schematic-panel .icon-actions { margin-left: auto; }
+  .schematic-panel .icon-actions { margin-left: auto; gap: 2px; }
+  .icon-actions button { width: 24px; height: 24px; }
+  .canvas-mode-switch { margin-left: 0; }
   .canvas-mode-button { padding: 0 5px; font-size: 9.5px; }
+  .source-example-select { max-width: 122px; min-width: 86px; }
 }
 
 @media (max-width: 560px) {

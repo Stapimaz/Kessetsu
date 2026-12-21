@@ -64,8 +64,18 @@ describe('Kessetsu editor language support', () => {
     ]));
     const rootRules = kessetsuLanguageDefinition.tokenizer.root as Array<[RegExp, string]>;
     const keywordRegex = rootRules.find((rule) => Array.isArray(rule) && rule[1] === 'keyword')![0];
+    const typeRegex = rootRules.find((rule) => Array.isArray(rule) && rule[1] === 'type')![0];
+    const controlRegex = rootRules.find((rule) => Array.isArray(rule) && rule[1] === 'keyword.control')![0];
+    const stringRegex = rootRules.find((rule) => Array.isArray(rule) && rule[1] === 'string')![0];
     const functionRegex = rootRules.find((rule) => Array.isArray(rule) && rule[1] === 'function')![0];
-    expect(keywordRegex.test('initial')).toBe(true);
+    for (const kw of ['initial', 'part', 'to', 'as']) {
+      expect(keywordRegex.test(kw)).toBe(true);
+    }
+    expect(typeRegex.test('device')).toBe(true);
+    for (const ctrl of ['uic', 'hann']) {
+      expect(controlRegex.test(ctrl)).toBe(true);
+    }
+    expect(stringRegex.test('"models/comparator.lib"')).toBe(true);
     for (const metric of ['freq', 'period', 'duty_cycle', 'duty', 'impedance', 'supply_power']) {
       expect(functionRegex.test(metric)).toBe(true);
     }

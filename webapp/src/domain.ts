@@ -202,5 +202,6 @@ export interface WorkspaceState {
   simulationState: SimulationState;
   hasSimulationAttempt: boolean;
   simulationMessage: string;
+  simulationRawLog: { stdout: string; stderr: string } | null;
   evaluation: BrowserEvaluation | null;
 }

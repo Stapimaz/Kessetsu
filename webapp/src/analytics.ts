@@ -14,6 +14,10 @@ export const analyticsEnabled = /^https:\/\/[a-z0-9.-]+\/count$/i.test(endpoint)
 export type CountedEvent =
   | 'editor-opened'
   | 'simulation-succeeded'
+  | 'manual-simulation-run'
+  | 'example-switched'
+  | 'spice-converted'
+  | 'share-copied'
   | 'export-downloaded'
   | 'agent-task-copied';
 

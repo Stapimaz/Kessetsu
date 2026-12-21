@@ -1,5 +1,6 @@
 import { Check, Copy, X } from 'lucide-react';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { countEvent } from '../analytics';
 import { MAX_SHARE_NAME_LENGTH } from '../share';
 
 interface Props {
@@ -76,6 +77,7 @@ export function ShareDialog({ open, source, currentName, onClose, onCreateLink, 
       const nextUrl = url || await onCreateLink(circuitName, operation.signal);
       if (!isCurrent()) return;
       setUrl(nextUrl);
+      countEvent('share-copied');
       try {
         await navigator.clipboard.writeText(nextUrl);
         if (!isCurrent()) return;

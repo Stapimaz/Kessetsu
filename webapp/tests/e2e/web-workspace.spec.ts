@@ -49,7 +49,7 @@ test('supports edit, inline diagnostic navigation, fix, simulation, assertion an
   const results = page.getByTestId('simulation-summary');
   await expect(results).toHaveAttribute('data-state', 'succeeded', { timeout: 100_000 });
   await expect(results.locator('.assertion-pass')).toHaveCount(5);
-  await results.getByRole('tab', { name: 'ac' }).click();
+  await results.getByRole('tab', { name: 'AC', exact: true }).click();
   await expect(results.locator('.result-plot')).toHaveCount(2);
   if (process.env.KESSETSU_E2E_SCREENSHOTS) {
     const path = process.env.KESSETSU_UPDATE_DOCS_ASSETS
@@ -70,7 +70,8 @@ test('supports edit, inline diagnostic navigation, fix, simulation, assertion an
   await replaceSource(page, source.replace('resistor R1 1k', 'resistor R1 2k'));
   await expect(page.getByTestId('compile-success')).toBeVisible();
   await expect(results).toContainText('Simulation results are out of date');
-  await expect(results.locator('.result-plot')).toHaveCount(0);
+  await expect(results.locator('.results-stale-banner')).toBeVisible();
+  await expect(results.locator('.result-plot')).toHaveCount(2);
   await results.getByRole('button', { name: 'Run simulation', exact: true }).click();
   await expect(results).toHaveAttribute('data-state', 'succeeded', { timeout: 90_000 });
   await expect(results.locator('.assertion-fail')).toHaveCount(2);

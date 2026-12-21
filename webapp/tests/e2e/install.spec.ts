@@ -22,7 +22,7 @@ test('guides MCP and CLI installation, copies commands, and supports hash deep-l
   await expect(page.getByText('brew install ngspice', { exact: true })).toBeVisible();
 
   await osTabs.getByRole('tab', { name: 'Linux', exact: true }).click();
-  await expect(page.getByText('sudo apt install ngspice', { exact: true })).toBeVisible();
+  await expect(page.getByText('sudo apt-get update && sudo apt-get install ngspice', { exact: true })).toBeVisible();
 
   // MCP mode steps
   await expect(page.getByRole('heading', { name: 'Register the MCP server', exact: true })).toBeVisible();
@@ -38,7 +38,7 @@ test('guides MCP and CLI installation, copies commands, and supports hash deep-l
   await expect(page.getByText('.vscode/mcp.json', { exact: false })).toBeVisible();
 
   await clientTabs.getByRole('tab', { name: 'Claude Code', exact: true }).click();
-  await expect(page.getByText('claude mcp add kessetsu -- kess mcp', { exact: true })).toBeVisible();
+  await expect(page.getByText('claude mcp add -s user kessetsu -- kess mcp', { exact: true })).toBeVisible();
 
   await expect(page.getByRole('heading', { name: 'Verify in your AI chat', exact: true })).toBeVisible();
   await page.getByRole('button', { name: 'Copy verification prompt', exact: true }).click();

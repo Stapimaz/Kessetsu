@@ -38,7 +38,11 @@ import {
   takeToolCircuit,
   type DocumentRevision,
 } from '../document';
-import { BrowserSimulationRunner, SimulationCancelledError } from '../simulation/browserRunner';
+import {
+  BrowserSimulationRunner,
+  SimulationCancelledError,
+  SimulationExecutionError,
+} from '../simulation/browserRunner';
 import { countEvent } from '../analytics';
 import type { BrowserEvaluation, BrowserSimulationPlan } from '../simulation/types';
 import { assertSharedPackages, decodeShareFragment, encodeShareFragment, type ShareEnvelope } from '../share';
@@ -176,6 +180,7 @@ function resetDocumentFields(
     modelManifest: null,
     simulationState: 'idle',
     simulationMessage,
+    simulationRawLog: null,
     hasSimulationAttempt: false,
     evaluation: null,
     exportMessage: '',
@@ -204,6 +209,7 @@ const initialState: WorkspaceState = {
   simulationState: 'idle',
   hasSimulationAttempt: false,
   simulationMessage: 'Run the simulation to inspect plots and requirements.',
+  simulationRawLog: null,
   evaluation: null,
 };
 
@@ -423,6 +429,7 @@ export function useKessetsuWorkspace() {
         assertSharedPackages(sharedEnvelopeRef.current, result.ir?.model_manifest ?? null);
         sharedEnvelopeRef.current = null;
       }
+      const hasAnalyses = Boolean(result.ir?.analyses.length);
       setState((current) => ({
         ...current,
         diagnostics: result.diagnostics,
@@ -434,8 +441,9 @@ export function useKessetsuWorkspace() {
         spiceNetlist: !hasErrors ? result.spice_netlist ?? '' : '',
         kicadSch: !hasErrors ? result.kicad_sch ?? '' : '',
         modelManifest: !hasErrors ? result.ir?.model_manifest ?? null : null,
-        evaluation: valid ? current.evaluation : null,
-        simulationState: valid ? current.simulationState : 'idle',
+        evaluation: valid && hasAnalyses ? current.evaluation : null,
+        simulationState: valid && hasAnalyses ? current.simulationState : 'idle',
+        simulationRawLog: valid && hasAnalyses ? current.simulationRawLog : null,
         simulationMessage: valid
           ? current.simulationMessage
           : (current.hasSimulationAttempt ? 'Simulation results are out of date. Run again.' : 'Run the simulation to inspect plots and requirements.'),
@@ -455,6 +463,7 @@ export function useKessetsuWorkspace() {
         modelManifest: null,
         evaluation: null,
         simulationState: 'idle',
+        simulationRawLog: null,
         simulationMessage: current.hasSimulationAttempt ? 'Simulation results are out of date. Run again.' : 'Run the simulation to inspect plots and requirements.',
       }));
     }
@@ -479,15 +488,8 @@ export function useKessetsuWorkspace() {
       compileState: 'checking',
       compileSucceeded: false,
       diagnostics: [],
-      schematic: null,
-      circuitIr: null,
-      schematicSvg: '',
-      spiceNetlist: '',
-      kicadSch: '',
-      modelManifest: null,
       simulationState: 'idle',
       simulationMessage: current.hasSimulationAttempt ? 'Simulation results are out of date. Run again.' : 'Run the simulation to inspect plots and requirements.',
-      evaluation: null,
       exportMessage: '',
     }));
   }, [leaveSharedUrl]);
@@ -518,6 +520,7 @@ export function useKessetsuWorkspace() {
 
   const loadExample = useCallback((id: ExampleId) => {
     pendingAutoRerunRef.current = true;
+    countEvent('example-switched');
     beginDocument();
     revisionRef.current += 1;
     if (id === 'comparator') {
@@ -570,6 +573,7 @@ export function useKessetsuWorkspace() {
 
   const applyConvertedSpice = useCallback((kessSource: string, name: string | null = null) => {
     pendingAutoRerunRef.current = true;
+    countEvent('spice-converted');
     beginDocument();
     revisionRef.current += 1;
     setModelResources({});
@@ -626,6 +630,7 @@ export function useKessetsuWorkspace() {
       ...current,
       evaluation: preserveEvaluation ? current.evaluation : null,
       simulationState: 'running',
+      simulationRawLog: null,
       hasSimulationAttempt: true,
       simulationMessage: preserveEvaluation && current.evaluation ? 'Updating simulation…' : 'Preparing simulation…',
     }));
@@ -634,6 +639,7 @@ export function useKessetsuWorkspace() {
       if (plan.analyses.length === 0) throw new Error('The circuit has no simulation command to run');
       const simulation = await runnerRef.current.run(plan, {
         timeoutMs: 90_000,
+        includeRawLog: true,
         onProgress: (progress) => {
           if (revision === revisionRef.current) setState((current) => ({ ...current, simulationMessage: progress.message }));
         },
@@ -644,20 +650,37 @@ export function useKessetsuWorkspace() {
         ...current,
         evaluation,
         simulationState: 'succeeded',
+        simulationRawLog: evaluation.simulation.raw_log,
         simulationMessage: `${evaluation.simulation.datasets.length} analyses completed`,
       }));
       countEvent('simulation-succeeded');
     } catch (error: unknown) {
       if (revision !== revisionRef.current) return;
       if (error instanceof SimulationCancelledError) {
-        setState((current) => ({ ...current, evaluation: null, simulationState: 'cancelled', simulationMessage: 'Simulation cancelled' }));
+        setState((current) => ({
+          ...current,
+          evaluation: null,
+          simulationState: 'cancelled',
+          simulationRawLog: null,
+          simulationMessage: 'Simulation cancelled',
+        }));
       } else {
-        setState((current) => ({ ...current, evaluation: null, simulationState: 'failed', simulationMessage: errorMessage(error) }));
+        const rawLog = error instanceof SimulationExecutionError ? error.rawLog ?? null : null;
+        setState((current) => ({
+          ...current,
+          evaluation: null,
+          simulationState: 'failed',
+          simulationRawLog: rawLog,
+          simulationMessage: errorMessage(error),
+        }));
       }
     }
   }, [state.code, state.compileSucceeded, state.circuitIr, state.wasmLoaded, modelResources]);
 
-  const run = useCallback(() => executeRun(false), [executeRun]);
+  const run = useCallback(() => {
+    countEvent('manual-simulation-run');
+    return executeRun(false);
+  }, [executeRun]);
 
   useEffect(() => {
     if (!pendingAutoRerunRef.current) return;

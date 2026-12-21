@@ -63,7 +63,16 @@ test('serves HTTPS, correctly typed cached assets, and a same-origin no-upload r
   expect(requests.some((entry) => /simulation\.worker-.*\.js$/.test(entry.url))).toBe(true);
   // The only permitted foreign request is the optional anonymous counter:
   // a GoatCounter /count call carrying a page path or a fixed event name.
-  const countEvents = new Set(['editor-opened', 'simulation-succeeded', 'export-downloaded', 'agent-task-copied']);
+  const countEvents = new Set([
+    'editor-opened',
+    'simulation-succeeded',
+    'manual-simulation-run',
+    'example-switched',
+    'spice-converted',
+    'share-copied',
+    'export-downloaded',
+    'agent-task-copied',
+  ]);
   const isAnonymousCount = (entry: { url: string; method: string }) => {
     const url = new URL(entry.url);
     if (!/^https:\/\/[a-z0-9-]+\.goatcounter\.com$/.test(url.origin) || url.pathname !== '/count') return false;

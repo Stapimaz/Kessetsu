@@ -92,15 +92,15 @@ test('normalizes OP, transient, AC and DC sweep results and restarts after cance
   const summary = page.getByTestId('simulation-summary');
   await expect(summary).toHaveAttribute('data-state', 'succeeded', { timeout: 100_000 });
   await expect(summary.getByTestId('dataset-kind')).toHaveText([
-    'operating point',
-    'transient',
-    'ac',
-    'dc sweep',
+    'OP',
+    'Transient',
+    'AC',
+    'DC',
   ]);
   await expect(summary.locator('.assertion-pass')).toHaveCount(5);
-  await summary.getByRole('tab', { name: 'operating point' }).click();
+  await summary.getByRole('tab', { name: 'OP', exact: true }).click();
   await expect(summary.locator('.op-grid')).toBeVisible();
-  await summary.getByRole('tab', { name: 'transient' }).click();
+  await summary.getByRole('tab', { name: 'Transient', exact: true }).click();
   await expect(summary.locator('.result-plot')).toHaveCount(1);
   await expect(summary.locator('.threshold-line')).toHaveCount(0);
   await expect(summary).toContainText('not drawn as instantaneous waveform limits');
@@ -127,7 +127,7 @@ test('normalizes OP, transient, AC and DC sweep results and restarts after cance
   await expect(summary.getByRole('button', { name: 'Reset zoom' })).toBeVisible();
   await expect(transientPlot.locator('.axis-label').first()).toContainText('µs');
   await summary.getByRole('button', { name: 'Reset zoom' }).click();
-  await summary.getByRole('tab', { name: 'ac' }).click();
+  await summary.getByRole('tab', { name: 'AC', exact: true }).click();
   await expect(summary.locator('.result-plot')).toHaveCount(2);
   await expect(summary).toContainText('not output/input gain');
   await expect(summary.locator('.result-plot').first().locator('.axis-label').last()).toContainText('dBV');
@@ -148,7 +148,7 @@ test('normalizes OP, transient, AC and DC sweep results and restarts after cance
   await summary.locator('.clear-markers-button').first().click();
   await expect(summary.locator('.pinned-markers-bar')).toHaveCount(0);
 
-  await summary.getByRole('tab', { name: 'dc sweep' }).click();
+  await summary.getByRole('tab', { name: 'DC', exact: true }).click();
   await expect(summary.locator('.result-plot')).toHaveCount(1);
   await expect(summary).toContainText('Sweep of VIN (V)');
   if (process.env.KESSETSU_E2E_SCREENSHOTS) await page.screenshot({ path: 'test-results/dc-plot-units.png' });

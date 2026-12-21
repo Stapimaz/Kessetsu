@@ -19,10 +19,18 @@ import { WebHubPreview } from './WebHubPreview';
 const exports = ['SVG', 'PNG', 'PDF', 'Schematic JSON', 'SPICE', 'KiCad', 'LTspice', 'BOM CSV', 'Handoff JSON'];
 const productVersion = productVersionSource.trim();
 
+function GitHubMark({ size = 15 }: { size?: number }) {
+  return (
+    <svg width={size} height={size} viewBox="0 0 16 16" fill="currentColor" aria-hidden="true">
+      <path d="M8 0C3.58 0 0 3.58 0 8c0 3.54 2.29 6.53 5.47 7.59.4.07.55-.17.55-.38 0-.19-.01-.82-.01-1.49-2.01.37-2.53-.49-2.69-.94-.09-.23-.48-.94-.82-1.13-.28-.15-.68-.52-.01-.53.63-.01 1.08.58 1.23.82.72 1.21 1.87.87 2.33.66.07-.52.28-.87.51-1.07-1.78-.2-3.64-.89-3.64-3.95 0-.87.31-1.59.82-2.15-.08-.2-.36-1.02.08-2.12 0 0 .67-.21 2.2.82.64-.18 1.32-.27 2-.27s1.36.09 2 .27c1.53-1.04 2.2-.82 2.2-.82.44 1.1.16 1.92.08 2.12.51.56.82 1.27.82 2.15 0 3.07-1.87 3.75-3.65 3.95.29.25.54.73.54 1.48 0 1.07-.01 1.93-.01 2.2 0 .21.15.46.55.38A8.01 8.01 0 0 0 16 8c0-4.42-3.58-8-8-8Z" />
+    </svg>
+  );
+}
+
 export function LandingPage() {
   useEffect(() => {
     document.documentElement.dataset.theme = 'dark';
-    document.title = 'Kessetsu — Circuit simulation, verification and schematics';
+    document.title = 'Kessetsu — Ngspice simulation, testbenches and auto-schematics';
     countPage('/');
   }, []);
 
@@ -33,11 +41,19 @@ export function LandingPage() {
           <BrandWordmark />
         </a>
         <nav className="landing-nav" aria-label="Main navigation">
-          <a href="#modes">Ways to work</a>
-          <a href="#agent-workflow">Agent workflow</a>
-          <a href="#web-hub">Web Hub</a>
+          <a href="#modes" className="nav-desktop-only">Ways to work</a>
+          <a href="#agent-workflow" className="nav-desktop-only">Agent workflow</a>
+          <a href="#web-hub" className="nav-desktop-only">Web Hub</a>
           <a href={`${import.meta.env.BASE_URL}install/`}>CLI &amp; MCP</a>
           <a href={`${import.meta.env.BASE_URL}docs/`}>Docs</a>
+          <a
+            href="https://github.com/Stapimaz/Kessetsu"
+            className="nav-github"
+            target="_blank"
+            rel="noreferrer"
+          >
+            <GitHubMark size={14} /> GitHub
+          </a>
         </nav>
         <a className="button button-compact button-secondary" href="#editor">
           Open Web Hub <ArrowRight size={15} />
@@ -65,7 +81,8 @@ export function LandingPage() {
             <span><Check size={15} /> Standard SPICE (.cir, .sp) &amp; .kess</span>
             <span><Check size={15} /> Works with Claude, Cursor &amp; VS Code</span>
             <span><Check size={15} /> Real Ngspice simulation</span>
-            <span><Check size={15} /> Free, local &amp; no account</span>
+            <span><Check size={15} /> Open source (AGPL-3.0; your circuits stay yours)</span>
+            <span><Check size={15} /> Local WASM · No account</span>
           </div>
         </div>
 
@@ -77,7 +94,7 @@ export function LandingPage() {
           <p className="eyebrow">Three ways to use Kessetsu</p>
           <h2 id="modes-title">Start in your browser, connect your AI, or run in the terminal.</h2>
           <p>
-            Every workflow uses the same Rust simulation and verification core. Start immediately in your browser with zero setup, or install Kessetsu once for your AI coding assistant and terminal.
+            Every workflow uses the same Rust simulation and requirement-checking core. Start immediately in your browser with zero setup, or install Kessetsu once for your AI coding assistant and terminal.
           </p>
         </div>
         <div className="modes-grid">
@@ -102,11 +119,11 @@ export function LandingPage() {
               <h3>Use it with your AI</h3>
               <p>
                 Connect Claude Code, Cursor, VS Code, Claude Desktop, or Windsurf. When you ask your AI to design or debug a circuit,
-                it calls Kessetsu locally to run Ngspice and verify that your requirements pass.
+                it calls Kessetsu locally to run Ngspice and check whether your requirements pass.
               </p>
             </div>
             <div className="mode-card-foot">
-              <code>claude mcp add kessetsu -- kess mcp</code>
+              <code>claude mcp add -s user kessetsu -- kess mcp</code>
               <a className="text-link" href={`${import.meta.env.BASE_URL}install/`}>Connect your AI tool <ArrowRight size={14} /></a>
             </div>
           </article>
@@ -130,7 +147,7 @@ export function LandingPage() {
 
       <section className="landing-section workflow-section" id="agent-workflow" aria-labelledby="workflow-title">
         <div className="section-heading">
-          <p className="eyebrow">Closed-loop verification</p>
+          <p className="eyebrow">Closed-loop checking</p>
           <h2 id="workflow-title">Give your agent requirements, not blind trust.</h2>
           <p>AI models can suggest circuits that look plausible on paper but fail electrically. Kessetsu puts real Ngspice simulation and locked pass/fail checks in the loop.</p>
         </div>
@@ -192,12 +209,12 @@ export function LandingPage() {
       <section className="landing-section engine-section" id="outputs" aria-labelledby="engine-title">
         <div className="section-heading compact-heading">
           <p className="eyebrow">Shared engineering core</p>
-          <h2 id="engine-title">Verify once. Export anywhere.</h2>
+          <h2 id="engine-title">Simulate once. Export anywhere.</h2>
         </div>
         <div className="engine-flow" aria-label="Kessetsu shared Core architecture">
           <div className="surface-card"><Globe2 size={20} /><span>Browser</span><strong>Web Hub</strong></div>
           <span className="flow-arrow">→</span>
-          <div className="core-card"><CircuitBoard size={22} /><span>Kessetsu Rust Core</span><small>SPICE &amp; .kess · ERC · Ngspice · 36 Models · Auto-Layout · Share URLs</small></div>
+          <div className="core-card"><CircuitBoard size={22} /><span>Kessetsu Rust Core</span><small>SPICE &amp; .kess · ERC · Ngspice · 36&nbsp;Models · Auto-Layout · Share&nbsp;URLs</small></div>
           <span className="flow-arrow">←</span>
           <div className="surface-card"><Terminal size={20} /><span>AI Agents &amp; CI</span><strong>MCP Server + CLI</strong></div>
         </div>
@@ -207,17 +224,45 @@ export function LandingPage() {
         </div>
       </section>
 
+      <section className="final-cta" aria-labelledby="final-cta-title">
+        <div>
+          <p className="eyebrow">Start engineering</p>
+          <h2 id="final-cta-title">Open a live circuit in seconds, or connect your AI agent locally.</h2>
+        </div>
+        <div className="hero-actions">
+          <a className="button button-primary" href="#editor">
+            <Globe2 size={18} /> Open Web Hub
+          </a>
+          <a className="button button-secondary" href={`${import.meta.env.BASE_URL}install/`}>
+            <Terminal size={18} /> Install CLI &amp; MCP
+          </a>
+          <a
+            className="button button-secondary"
+            href="https://github.com/Stapimaz/Kessetsu"
+            target="_blank"
+            rel="noreferrer"
+          >
+            <GitHubMark size={17} /> View on GitHub
+          </a>
+        </div>
+      </section>
+
       <footer className="landing-footer" role="contentinfo">
         <div>
           <strong>Kessetsu {productVersion}</strong>
-          <span>© 2026 Stapimaz · AGPL-3.0-only · {analyticsEnabled ? 'Anonymous page counts, no cookies, never your circuits' : 'No telemetry'}</span>
+          <span>
+            © 2026 Stapimaz ·{' '}
+            <a href="https://github.com/Stapimaz/Kessetsu/blob/main/LICENSE" target="_blank" rel="noreferrer">AGPL-3.0-only</a>{' '}
+            (generated circuits &amp; exports stay yours) ·{' '}
+            {analyticsEnabled ? 'Anonymous page counts, no cookies, never your circuits' : 'No telemetry'}
+          </span>
         </div>
         <nav aria-label="Footer navigation">
           <a href={`${import.meta.env.BASE_URL}docs/`}>Docs</a>
           <a href={`${import.meta.env.BASE_URL}install/`}>Install CLI &amp; MCP</a>
           <a href={`${import.meta.env.BASE_URL}changelog/`}>Changelog</a>
           <a href={`${import.meta.env.BASE_URL}tools/`}>Calculators</a>
-          <a href="https://github.com/Stapimaz/Kessetsu">Source</a>
+          <a href="https://github.com/Stapimaz/Kessetsu">GitHub</a>
           <a href="https://github.com/Stapimaz/Kessetsu/issues">Feedback</a>
         </nav>
       </footer>

@@ -135,4 +135,4 @@ export type WorkerRequest = {
 export type WorkerResponse =
   | { type: 'progress'; id: number; completed: number; total: number; message: string }
   | { type: 'result'; id: number; result: SimulationResult }
-  | { type: 'error'; id: number; message: string };
+  | { type: 'error'; id: number; message: string; rawLog?: { stdout: string; stderr: string } };

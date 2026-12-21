@@ -732,6 +732,10 @@ export function WorkspaceApp() {
           compileState={state.compileState}
           revealRequest={sourceRevealRequest}
           symbolRevealRequest={symbolRevealRequest}
+          selectedExample={selectedExample}
+          wasmLoaded={state.wasmLoaded}
+          onSelectExample={selectExample}
+          onOpenSpiceConverter={() => { setSpiceConverterSeed(undefined); setSpiceConverterOpen(true); }}
           onCodeChange={setCode}
           onConvertPastedSpice={pastedSpiceDetected ? convertPastedSpice : undefined}
           panelControls={panelControls}
@@ -758,6 +762,7 @@ export function WorkspaceApp() {
           state={state.simulationState}
           hasSimulationAttempt={state.hasSimulationAttempt}
           message={state.simulationMessage}
+          simulationRawLog={state.simulationRawLog}
           evaluation={state.evaluation}
           compileSucceeded={state.compileSucceeded}
           sourceFeedback={sourceFeedback}

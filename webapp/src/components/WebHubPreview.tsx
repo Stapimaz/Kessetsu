@@ -1,64 +1,35 @@
-import { Activity, Check, CircuitBoard, Code2, Columns2 } from 'lucide-react';
-import { type CSSProperties, useEffect, useRef, useState } from 'react';
+import { Activity, ArrowRight, Check, CircuitBoard, Code2, Columns2 } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
 import { BrandWordmark } from './BrandWordmark';
 import { firstExample, type HubPreviewExample, loadMoreExamples } from './hubPreviewExamples';
 
-type PlayState = 'static' | 'armed' | 'playing';
-
-/** How long an example stays on screen, including its ~2.5 s reveal. */
-const HOLD_MS = 7000;
-const FADE_MS = 450;
+/** How long an example stays on screen before advancing. */
+const HOLD_MS = 7500;
+const FADE_MS = 320;
 
 /**
- * Draws the preview schematic and reveals its results once the preview scrolls into view.
- * Server-rendered markup and reduced-motion visitors keep the final state; the preview is armed
- * (hidden) only when it is still below the fold at mount, so nothing visible flashes.
- */
-function usePlayOnView() {
-  const ref = useRef<HTMLElement>(null);
-  const [state, setState] = useState<PlayState>('static');
-
-  useEffect(() => {
-    const element = ref.current;
-    if (!element || typeof IntersectionObserver === 'undefined') return;
-    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
-    if (element.getBoundingClientRect().top < window.innerHeight) return;
-    setState('armed');
-    const observer = new IntersectionObserver((entries) => {
-      if (entries.some((entry) => entry.isIntersecting)) {
-        setState('playing');
-        observer.disconnect();
-      }
-    }, { threshold: 0.35 });
-    observer.observe(element);
-    return () => observer.disconnect();
-  }, []);
-
-  return [ref, state] as const;
-}
-
-/**
- * Landing-page mock of the Web Hub. Once on screen it draws each example's schematic, reveals its
- * results, then fades to the next example; hovering pauses the rotation and the dots pick one.
+ * Landing-page preview of the Web Hub. Always renders immediately visible (no opacity: 0
+ * scroll-gating) and loads additional examples on mount so carousel switching works
+ * reliably across scroll positions and reduced-motion preferences.
  */
 export function WebHubPreview() {
-  const [ref, state] = usePlayOnView();
   const [examples, setExamples] = useState<readonly HubPreviewExample[]>([firstExample]);
   const [index, setIndex] = useState(0);
   const [leaving, setLeaving] = useState(false);
+  const [reducedMotion, setReducedMotion] = useState(false);
   const paused = useRef(false);
 
   useEffect(() => {
-    if (state !== 'playing') return;
+    setReducedMotion(Boolean(window.matchMedia?.('(prefers-reduced-motion: reduce)').matches));
     let cancelled = false;
     loadMoreExamples()
       .then((more) => { if (!cancelled) setExamples([firstExample, ...more]); })
       .catch(() => { /* Keep showing the first example. */ });
     return () => { cancelled = true; };
-  }, [state]);
+  }, []);
 
   useEffect(() => {
-    if (state !== 'playing' || examples.length < 2) return;
+    if (reducedMotion || examples.length < 2) return;
     let timer = 0;
     const advance = () => {
       if (paused.current) {
@@ -73,14 +44,12 @@ export function WebHubPreview() {
     };
     timer = window.setTimeout(advance, HOLD_MS);
     return () => window.clearTimeout(timer);
-  }, [state, examples.length, index]);
+  }, [reducedMotion, examples.length, index]);
 
   const example = examples[index];
-  const playClass = state === 'static' ? '' : ` is-armed${state === 'playing' ? ' is-playing' : ''}`;
   return (
     <figure
-      ref={ref}
-      className={`hub-preview${playClass}${leaving ? ' is-leaving' : ''}`}
+      className={`hub-preview${leaving ? ' is-leaving' : ''}`}
       aria-label="Kessetsu Web Hub product preview"
       onMouseEnter={() => { paused.current = true; }}
       onMouseLeave={() => { paused.current = false; }}
@@ -102,7 +71,7 @@ export function WebHubPreview() {
           <strong><Code2 size={13} /> Source (.kess or SPICE)</strong>
           <pre key={example.file} tabIndex={0}>
             {example.source.split('\n').map((line, row) => (
-              <span className="code-line" style={{ '--line': row } as CSSProperties} key={row}>{line || ' '}</span>
+              <span className="code-line" key={row}>{line || '\u00a0'}</span>
             ))}
           </pre>
         </section>
@@ -130,21 +99,26 @@ export function WebHubPreview() {
         </div>
       </div>
       <figcaption>
-        <span>One deterministic Rust Core powers the browser Web Hub, the local CLI, and the built-in MCP server.</span>
-        {examples.length > 1 ? (
-          <span className="preview-dots">
-            {examples.map((item, position) => (
-              <button
-                key={item.file}
-                type="button"
-                className={position === index ? 'is-active' : undefined}
-                aria-label={`Show ${item.file}`}
-                aria-pressed={position === index}
-                onClick={() => { setLeaving(false); setIndex(position); }}
-              />
-            ))}
-          </span>
-        ) : null}
+        <span>One deterministic Rust Core powers the browser Web Hub, local CLI, and MCP server.</span>
+        <div className="preview-caption-actions">
+          {examples.length > 1 ? (
+            <span className="preview-dots" role="group" aria-label="Choose preview example">
+              {examples.map((item, position) => (
+                <button
+                  key={item.file}
+                  type="button"
+                  className={position === index ? 'is-active' : undefined}
+                  aria-label={`Show ${item.file}`}
+                  aria-pressed={position === index}
+                  onClick={() => { setLeaving(false); setIndex(position); }}
+                />
+              ))}
+            </span>
+          ) : null}
+          <a className="preview-open-link" href="#editor">
+            Open in Web Hub <ArrowRight size={12} />
+          </a>
+        </div>
       </figcaption>
     </figure>
   );

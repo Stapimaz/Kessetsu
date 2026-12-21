@@ -1,12 +1,11 @@
 # Kessetsu Web Runtime — Third-Party Notices
 
-## Threshold memristor example (unreleased)
+## Threshold memristor example
 
-Development builds offer the extracted Ngspice threshold-memristor library as an explicitly
-downloadable example, not an automatically bound model. It retains BSD-3-Clause terms
-and Pershin/Di Ventra/Holger Vogt attribution. The accompanying downloadable
-`MEMRISTOR_NOTICE.md` contains origin, extraction changes and the complete notice.
-The catalog documents its artificial coefficients and physical-fidelity limits.
+Kessetsu ships the extracted Ngspice threshold-memristor library as an example model
+(`examples/models/memristor.lib`), retaining BSD-3-Clause terms and Pershin/Di Ventra/Holger Vogt
+attribution. The accompanying `MEMRISTOR_NOTICE.md` contains origin, extraction changes and the
+complete notice. The model catalog documents its artificial coefficients and physical-fidelity limits.
 
 ## Inter
 

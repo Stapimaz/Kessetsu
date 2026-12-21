@@ -52,9 +52,11 @@ test('RC rounding changes achieved cutoff, rejects wrong units and stays usable 
   await expect(output).toContainText('150 nF');
   await expect(output).toContainText('1.06103 kHz');
   await page.getByLabel('Target cutoff frequency', { exact: true }).fill('1V');
-  await expect(page.getByRole('button', { name: 'Open in editor' })).toHaveCount(0);
+  await expect(page.getByText('Values changed — click Calculate circuit to update.')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Open in editor' })).toBeDisabled();
   await page.getByRole('button', { name: 'Calculate circuit' }).click();
   await expect(page.getByRole('alert')).toContainText('unit mismatch');
+  await expect(page.getByRole('button', { name: 'Open in editor' })).toHaveCount(0);
   await page.getByLabel('Target cutoff frequency', { exact: true }).fill('2kHz');
   await page.getByRole('button', { name: 'Calculate circuit' }).click();
   await expect(page.getByRole('alert')).toHaveCount(0);

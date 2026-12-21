@@ -1,6 +1,7 @@
 import { X } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { import_spice_netlist, spice_import_schema_version } from 'kessetsu-core';
+import { countEvent } from '../analytics';
 import type { SpiceImportDiagnostic, SpiceImportReport } from '../domain';
 import { assertValidSpiceReport, importDiagnosticLabel, SpiceImportError } from '../spiceImport';
 
@@ -10,6 +11,52 @@ R1 in out 1k
 C1 out 0 159.15n
 .ac dec 40 10 100k
 .end`;
+
+const SPICE_SAMPLES: ReadonlyArray<{ id: string; label: string; netlist: string }> = [
+  {
+    id: 'rc',
+    label: 'RC Low-Pass',
+    netlist: `* 1 kHz RC Low-Pass Filter
+V1 in 0 AC 1
+R1 in out 1k
+C1 out 0 159.15n
+.ac dec 40 10 100k
+.end`,
+  },
+  {
+    id: 'bjt',
+    label: 'Common-Emitter BJT',
+    netlist: `* Common-Emitter 2N3904 Amplifier
+VCC vcc 0 12
+VIN in 0 AC 10m
+CIN in base 10u
+R1 vcc base 47k
+R2 base 0 10k
+RC vcc col 2.2k
+RE em 0 470
+Q1 col base em 2N3904
+COUT col out 10u
+RL out 0 10k
+.op
+.ac dec 20 10 1Meg
+.end`,
+  },
+  {
+    id: 'opamp',
+    label: 'Op-Amp Gain Stage',
+    netlist: `* Non-Inverting Op-Amp Gain Stage (Av = 2)
+VCC vcc 0 15
+VEE 0 vee 15
+VIN in 0 DC 0.5 AC 1
+R1 fb 0 10k
+R2 out fb 10k
+RL out 0 10k
+XU1 in fb vcc vee out OPAMP
+.op
+.ac dec 20 10 1Meg
+.end`,
+  },
+];
 
 interface Props {
   open: boolean;
@@ -98,6 +145,7 @@ export function SpiceConverterDialog({
     if (!previewSource) return;
     try {
       await navigator.clipboard.writeText(previewSource);
+      countEvent('spice-converted');
       setCopied(true);
       globalThis.setTimeout(() => setCopied(false), 2000);
     } catch {
@@ -107,6 +155,7 @@ export function SpiceConverterDialog({
 
   const openInEditor = () => {
     if (!previewSource || !conversion.report) return;
+    countEvent('spice-converted');
     onApply(previewSource, conversion.report.summary.components);
     dialogRef.current?.close();
   };
@@ -146,6 +195,24 @@ export function SpiceConverterDialog({
                 Open file…
               </button>
             </div>
+          </div>
+
+          <div className="spice-sample-bar" role="group" aria-label="Try a sample SPICE netlist">
+            <span>Try sample:</span>
+            {SPICE_SAMPLES.map((sample) => (
+              <button
+                key={sample.id}
+                type="button"
+                className="spice-sample-pill"
+                onClick={() => {
+                  setSpiceInput(sample.netlist);
+                  setCopied(false);
+                  setClipboardError('');
+                }}
+              >
+                {sample.label}
+              </button>
+            ))}
           </div>
 
           <textarea
@@ -207,7 +274,7 @@ export function SpiceConverterDialog({
               <p>
                 {spiceInput.trim()
                   ? 'Resolve the SPICE diagnostics on the left to generate the .kess output.'
-                  : 'Paste a SPICE netlist on the left to preview the converted .kess source.'}
+                  : 'Paste a SPICE netlist or try a sample on the left to preview the converted .kess source.'}
               </p>
             </div>
           )}
