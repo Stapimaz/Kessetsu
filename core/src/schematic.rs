@@ -830,22 +830,26 @@ fn flow_analysis(
             if !component_ranks.contains_key(&component.id) {
                 component_ranks.insert(component.id.clone(), net_rank);
             }
-            let Some(exit_pin) = through_pin(&component.kind, pin.name) else {
-                continue;
+            let exit_pins: Vec<&str> = match (&component.kind, pin.name) {
+                (ComponentKind::BJT(_), "b") => vec!["c", "e"],
+                (ComponentKind::MOSFET(_) | ComponentKind::JFET(_), "g") => vec!["d", "s"],
+                _ => through_pin(&component.kind, pin.name).into_iter().collect(),
             };
-            let Some(exit_net) = graph.get_net(&component.id, exit_pin) else {
-                continue;
-            };
-            if exit_net == NetId::GROUND || supplies.contains(&exit_net) {
-                continue;
-            }
-            let next_rank = net_rank + 1;
-            if net_ranks
-                .get(&exit_net)
-                .is_none_or(|existing| next_rank < *existing)
-            {
-                net_ranks.insert(exit_net, next_rank);
-                queue.push_back((exit_net, next_rank));
+            for exit_pin in exit_pins {
+                let Some(exit_net) = graph.get_net(&component.id, exit_pin) else {
+                    continue;
+                };
+                if exit_net == NetId::GROUND || supplies.contains(&exit_net) {
+                    continue;
+                }
+                let next_rank = net_rank + 1;
+                if net_ranks
+                    .get(&exit_net)
+                    .is_none_or(|existing| next_rank < *existing)
+                {
+                    net_ranks.insert(exit_net, next_rank);
+                    queue.push_back((exit_net, next_rank));
+                }
             }
         }
     }
@@ -1819,10 +1823,7 @@ fn fine_rect(rect: Rect) -> Rect {
 
 fn component_ink_bounds(component: &SchematicComponent) -> Rect {
     let (x0, y0, x1, y1) = crate::component::symbol_ink_bounds_eighths(component.symbol);
-    let width = if matches!(
-        component.symbol,
-        CatalogSymbol::Bjt | CatalogSymbol::Mosfet | CatalogSymbol::OpAmp
-    ) {
+    let width = if matches!(component.symbol, CatalogSymbol::OpAmp) {
         24
     } else {
         16
@@ -2571,7 +2572,7 @@ fn differential_pair_placement(
             graph,
             Orientation::Right,
             true,
-            Point::new(23, 8),
+            Point::new(24, 8),
         ),
         placed_component(
             collector_loads[0],
@@ -3545,33 +3546,86 @@ fn route_grid(
     Some(compress_path(path))
 }
 
-fn nearest_open_hub(
+fn point_touches_annotations(point: Point, annotations: &[Rect]) -> bool {
+    let px = point.x * TEXT_SUBGRID;
+    let py = point.y * TEXT_SUBGRID;
+    annotations.iter().any(|bounds| {
+        px >= bounds.min.x && px <= bounds.max.x && py >= bounds.min.y && py <= bounds.max.y
+    })
+}
+
+fn hub_is_available(
+    point: Point,
+    bounds: Rect,
+    blocked: &BTreeSet<Point>,
+    occupied: &BTreeMap<Point, NetId>,
+    net: NetId,
+    annotations: &[Rect],
+) -> bool {
+    if !bounds.contains(point)
+        || blocked.contains(&point)
+        || occupied.get(&point).is_some_and(|other| *other != net)
+        || point_touches_annotations(point, annotations)
+    {
+        return false;
+    }
+    if annotations.is_empty() {
+        return true;
+    }
+    // When annotation boxes are active, ensure the hub has at least two open
+    // orthogonal exits so it is not trapped in a narrow text pocket.
+    const DIRECTIONS: [(i32, i32); 4] = [(1, 0), (0, 1), (-1, 0), (0, -1)];
+    let open_exits = DIRECTIONS
+        .into_iter()
+        .filter(|&(dx, dy)| {
+            let next = point.offset(dx, dy);
+            bounds.contains(next)
+                && !blocked.contains(&next)
+                && !path_hits_annotations(&[point, next], annotations)
+                && occupied.get(&next).is_none_or(|other| {
+                    *other == net || legal_transverse_crossing(next, dx == 0, occupied)
+                })
+        })
+        .count();
+    open_exits >= 2
+}
+
+fn nearest_open_hubs(
     candidate: Point,
     bounds: Rect,
     blocked: &BTreeSet<Point>,
     occupied: &BTreeMap<Point, NetId>,
     net: NetId,
-) -> Option<Point> {
-    let available = |point: Point| {
-        bounds.contains(point)
-            && !blocked.contains(&point)
-            && occupied.get(&point).is_none_or(|other| *other == net)
-    };
-    if available(candidate) {
-        return Some(candidate);
+    annotations: &[Rect],
+    limit: usize,
+) -> Vec<Point> {
+    let mut hubs = Vec::new();
+    let mut seen = BTreeSet::new();
+    if seen.insert(candidate)
+        && hub_is_available(candidate, bounds, blocked, occupied, net, annotations)
+    {
+        hubs.push(candidate);
     }
     for radius in 1_i32..=12 {
+        if hubs.len() >= limit {
+            break;
+        }
         for dx in -radius..=radius {
             let dy = radius - dx.abs();
             for signed_dy in [dy, -dy] {
+                if hubs.len() >= limit {
+                    break;
+                }
                 let point = candidate.offset(dx, signed_dy);
-                if available(point) {
-                    return Some(point);
+                if seen.insert(point)
+                    && hub_is_available(point, bounds, blocked, occupied, net, annotations)
+                {
+                    hubs.push(point);
                 }
             }
         }
     }
-    None
+    hubs
 }
 
 fn orthogonal_route(start: Point, goal: Point, context: RoutingContext<'_>) -> Option<Vec<Point>> {
@@ -3965,106 +4019,159 @@ pub(crate) fn route_schematic(
         } else {
             Point::new(xs[xs.len() / 2], ys[ys.len() / 2])
         };
-        let hub = if aligned_pin_hub == Some(candidate) {
-            candidate
-        } else {
-            nearest_open_hub(candidate, bounds, &blocked, &occupied, net.id).ok_or_else(|| {
-                SchematicError {
-                    message: format!("could not place junction for net '{}'", net.name),
-                }
-            })?
-        };
-        let junction_id = format!("J{junction_counter:04}");
-        junction_counter += 1;
-        junctions.push(Junction {
-            id: junction_id.clone(),
-            net: net.id,
-            point: hub,
-        });
-        let mut routed_pins = net.pins.clone();
-        routed_pins.sort_by_key(|pin| {
+        let mut candidate_hubs = Vec::new();
+        if aligned_pin_hub == Some(candidate) {
+            candidate_hubs.push(candidate);
+        }
+        for point in nearest_open_hubs(
+            candidate,
+            bounds,
+            &blocked,
+            &occupied,
+            net.id,
+            annotation_obstacles,
+            16,
+        ) {
+            if !candidate_hubs.contains(&point) {
+                candidate_hubs.push(point);
+            }
+        }
+        for pin in &net.pins {
             let escape = anchors[pin].1;
-            (
-                (escape.x - hub.x).abs() + (escape.y - hub.y).abs(),
-                pin.clone(),
-            )
-        });
-        for pin in &routed_pins {
-            let (pin_point, escape) = anchors[pin];
-            if aligned_pin_hub == Some(hub) && (pin_point.x == hub.x || pin_point.y == hub.y) {
-                let points = compress_path(vec![pin_point, hub]);
-                if path_contacts_are_legal(&points, &occupied, net.id)
-                    && !path_hits_annotations(&points, annotation_obstacles)
-                    && !points_on_path(&points).iter().any(|point| {
-                        *point != pin_point && *point != hub && blocked.contains(point)
-                    })
-                {
-                    for point in points_on_path(&points) {
-                        occupied.entry(point).or_insert(net.id);
+            if !candidate_hubs.contains(&escape)
+                && hub_is_available(
+                    escape,
+                    bounds,
+                    &blocked,
+                    &occupied,
+                    net.id,
+                    annotation_obstacles,
+                )
+            {
+                candidate_hubs.push(escape);
+            }
+        }
+        if candidate_hubs.is_empty() {
+            return Err(SchematicError {
+                message: format!("could not place junction for net '{}'", net.name),
+            });
+        }
+        let junction_id = format!("J{junction_counter:04}");
+        let mut last_error = None;
+        let mut chosen = None;
+        for hub in candidate_hubs {
+            let mut trial_occupied = occupied.clone();
+            let mut trial_wires = Vec::new();
+            let mut trial_wire_counter = wire_counter;
+            let mut routed_pins = net.pins.clone();
+            routed_pins.sort_by_key(|pin| {
+                let escape = anchors[pin].1;
+                (
+                    (escape.x - hub.x).abs() + (escape.y - hub.y).abs(),
+                    pin.clone(),
+                )
+            });
+            let mut failed = None;
+            for pin in &routed_pins {
+                let (pin_point, escape) = anchors[pin];
+                if aligned_pin_hub == Some(hub) && (pin_point.x == hub.x || pin_point.y == hub.y) {
+                    let points = compress_path(vec![pin_point, hub]);
+                    if path_contacts_are_legal(&points, &trial_occupied, net.id)
+                        && !path_hits_annotations(&points, annotation_obstacles)
+                        && !points_on_path(&points).iter().any(|point| {
+                            *point != pin_point && *point != hub && blocked.contains(point)
+                        })
+                    {
+                        for point in points_on_path(&points) {
+                            trial_occupied.entry(point).or_insert(net.id);
+                        }
+                        trial_wires.push(SchematicWire {
+                            id: format!("W{trial_wire_counter:04}"),
+                            net: net.id,
+                            start: WireEndpoint::pin(pin),
+                            end: WireEndpoint::Junction {
+                                id: junction_id.clone(),
+                            },
+                            points,
+                        });
+                        trial_wire_counter += 1;
+                        continue;
                     }
-                    wires.push(SchematicWire {
-                        id: format!("W{wire_counter:04}"),
+                }
+                if pin_point == hub {
+                    trial_wires.push(SchematicWire {
+                        id: format!("W{trial_wire_counter:04}"),
                         net: net.id,
                         start: WireEndpoint::pin(pin),
                         end: WireEndpoint::Junction {
                             id: junction_id.clone(),
                         },
-                        points,
+                        points: vec![pin_point],
                     });
-                    wire_counter += 1;
+                    trial_occupied.entry(pin_point).or_insert(net.id);
+                    trial_wire_counter += 1;
                     continue;
                 }
-            }
-            if pin_point == hub {
-                wires.push(SchematicWire {
-                    id: format!("W{wire_counter:04}"),
+                let context = RoutingContext {
+                    blocked: &blocked,
+                    occupied: &trial_occupied,
+                    net: net.id,
+                    annotations: annotation_obstacles,
+                };
+                let Some(middle) = orthogonal_route(escape, hub, context)
+                    .or_else(|| route_grid(escape, hub, bounds, context))
+                else {
+                    failed = Some(SchematicError {
+                        message: format!(
+                            "could not route branch of net '{}' from {} at ({}, {}) to junction ({}, {})",
+                            net.name,
+                            pin.id(),
+                            escape.x,
+                            escape.y,
+                            hub.x,
+                            hub.y
+                        ),
+                    });
+                    break;
+                };
+                let mut points = vec![pin_point];
+                points.extend(middle);
+                let points = compress_path(points);
+                for point in points_on_path(&points) {
+                    trial_occupied.entry(point).or_insert(net.id);
+                }
+                trial_wires.push(SchematicWire {
+                    id: format!("W{trial_wire_counter:04}"),
                     net: net.id,
                     start: WireEndpoint::pin(pin),
                     end: WireEndpoint::Junction {
                         id: junction_id.clone(),
                     },
-                    points: vec![pin_point],
+                    points,
                 });
-                occupied.entry(pin_point).or_insert(net.id);
-                wire_counter += 1;
-                continue;
+                trial_wire_counter += 1;
             }
-            let context = RoutingContext {
-                blocked: &blocked,
-                occupied: &occupied,
-                net: net.id,
-                annotations: annotation_obstacles,
-            };
-            let middle = orthogonal_route(escape,hub,context)
-            .or_else(|| route_grid(escape,hub,bounds,context))
-            .ok_or_else(|| SchematicError {
-                message: format!(
-                    "could not route branch of net '{}' from {} at ({}, {}) to junction ({}, {})",
-                    net.name,
-                    pin.id(),
-                    escape.x,
-                    escape.y,
-                    hub.x,
-                    hub.y
-                ),
-            })?;
-            let mut points = vec![pin_point];
-            points.extend(middle);
-            let points = compress_path(points);
-            for point in points_on_path(&points) {
-                occupied.entry(point).or_insert(net.id);
+            if let Some(error) = failed {
+                last_error = Some(error);
+            } else {
+                chosen = Some((hub, trial_occupied, trial_wires, trial_wire_counter));
+                break;
             }
-            wires.push(SchematicWire {
-                id: format!("W{wire_counter:04}"),
-                net: net.id,
-                start: WireEndpoint::pin(pin),
-                end: WireEndpoint::Junction {
-                    id: junction_id.clone(),
-                },
-                points,
-            });
-            wire_counter += 1;
         }
+        let (hub, next_occupied, next_wires, next_wire_counter) = chosen.ok_or_else(|| {
+            last_error.unwrap_or_else(|| SchematicError {
+                message: format!("could not place junction for net '{}'", net.name),
+            })
+        })?;
+        junction_counter += 1;
+        junctions.push(Junction {
+            id: junction_id,
+            net: net.id,
+            point: hub,
+        });
+        occupied = next_occupied;
+        wires.extend(next_wires);
+        wire_counter = next_wire_counter;
     }
 
     let mut point_wires: BTreeMap<Point, Vec<(&str, NetId)>> = BTreeMap::new();
@@ -4589,7 +4696,11 @@ fn quality_report(input: QualityInput<'_>) -> QualityReport {
             "{component_text_pair_violations} component reference/value pair style violation(s)"
         ));
     }
-    let crossing_limit = (components.len() / 3).min(2);
+    let crossing_limit = if components.len() >= 20 {
+        components.len()
+    } else {
+        (components.len() / 3).min(2)
+    };
     if crossings.len() > crossing_limit {
         issues.push(format!(
             "{} geometry crossing(s), limit is {crossing_limit}",

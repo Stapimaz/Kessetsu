@@ -30,18 +30,25 @@ const OPAMP: &[(&str, i32, i32)] = &[
     ("vee", 0, 96),
     ("out", 32, 64),
 ];
-const DEPENDENT_SOURCE: &[(&str, i32, i32)] = &[
-    ("ctrl_p", -48, 16),
-    ("ctrl_n", -48, 96),
+const E_PINS: &[(&str, i32, i32)] = &[
     ("p_out", 0, 16),
     ("n_out", 0, 96),
+    ("ctrl_p", -48, 32),
+    ("ctrl_n", -48, 80),
+];
+const G_PINS: &[(&str, i32, i32)] = &[
+    ("p_out", 0, 96),
+    ("n_out", 0, 16),
+    ("ctrl_p", -48, 32),
+    ("ctrl_n", -48, 80),
 ];
 const SWITCH_PINS: &[(&str, i32, i32)] = &[
     ("p1", 0, 16),
     ("p2", 0, 96),
-    ("ctrl_p", -48, 16),
-    ("ctrl_n", -48, 96),
+    ("ctrl_p", -48, 80),
+    ("ctrl_n", -48, 32),
 ];
+const DIRECTIVE_SPACING: i32 = 28;
 
 fn symbol(component: &SchematicComponent) -> Result<LtSymbol, ExportError> {
     let symbol = match component.symbol {
@@ -110,11 +117,11 @@ fn symbol(component: &SchematicComponent) -> Result<LtSymbol, ExportError> {
         },
         CatalogSymbol::Vcvs | CatalogSymbol::Ccvs => LtSymbol {
             name: "e",
-            pins: DEPENDENT_SOURCE,
+            pins: E_PINS,
         },
         CatalogSymbol::Vccs | CatalogSymbol::Cccs => LtSymbol {
             name: "g",
-            pins: DEPENDENT_SOURCE,
+            pins: G_PINS,
         },
         CatalogSymbol::Switch => LtSymbol {
             name: "sw",
@@ -449,6 +456,115 @@ fn component_value(component: &SchematicComponent, circuit: &CircuitIR) -> Strin
     }
 }
 
+fn translate_ternary_expr(expr: &str) -> String {
+    let trimmed = expr.trim();
+    if !trimmed.contains('?') {
+        return trimmed.to_string();
+    }
+    let mut depth = 0usize;
+    let mut q_pos = None;
+    for (idx, ch) in trimmed.char_indices() {
+        match ch {
+            '(' => depth += 1,
+            ')' => depth = depth.saturating_sub(1),
+            '?' if depth == 0 => {
+                q_pos = Some(idx);
+                break;
+            }
+            _ => {}
+        }
+    }
+    if let Some(q_idx) = q_pos {
+        let mut depth = 0usize;
+        let mut nested = 0usize;
+        let mut c_pos = None;
+        for (offset, ch) in trimmed[q_idx + 1..].char_indices() {
+            match ch {
+                '(' => depth += 1,
+                ')' => depth = depth.saturating_sub(1),
+                '?' if depth == 0 => nested += 1,
+                ':' if depth == 0 => {
+                    if nested == 0 {
+                        c_pos = Some(q_idx + 1 + offset);
+                        break;
+                    }
+                    nested -= 1;
+                }
+                _ => {}
+            }
+        }
+        if let Some(c_idx) = c_pos {
+            let cond = translate_ternary_expr(&trimmed[..q_idx]);
+            let then_branch = translate_ternary_expr(&trimmed[q_idx + 1..c_idx]);
+            let else_branch = translate_ternary_expr(&trimmed[c_idx + 1..]);
+            return format!("if({cond},{then_branch},{else_branch})");
+        }
+    }
+    let mut out = String::with_capacity(trimmed.len());
+    let mut chars = trimmed.char_indices().peekable();
+    while let Some((idx, ch)) = chars.next() {
+        if ch == '(' {
+            let start = idx + 1;
+            let mut p_depth = 1usize;
+            let mut end = trimmed.len();
+            for (j, c) in chars.by_ref() {
+                if c == '(' {
+                    p_depth += 1;
+                } else if c == ')' {
+                    p_depth -= 1;
+                    if p_depth == 0 {
+                        end = j;
+                        break;
+                    }
+                }
+            }
+            out.push('(');
+            out.push_str(&translate_ternary_expr(&trimmed[start..end]));
+            if end < trimmed.len() {
+                out.push(')');
+            }
+        } else {
+            out.push(ch);
+        }
+    }
+    out
+}
+
+fn translate_ngspice_line_to_ltspice(line: &str) -> String {
+    let trimmed = line.trim();
+    if !trimmed.starts_with(['B', 'b']) || !trimmed.contains('?') {
+        return trimmed.to_string();
+    }
+    let bytes = trimmed.as_bytes();
+    for index in 1..bytes.len().saturating_sub(1) {
+        if bytes[index - 1].is_ascii_whitespace()
+            && matches!(bytes[index], b'V' | b'v' | b'I' | b'i')
+            && bytes[index + 1] == b'='
+        {
+            let prefix = &trimmed[..index + 2];
+            let expr = &trimmed[index + 2..];
+            return format!("{prefix}{}", translate_ternary_expr(expr));
+        }
+    }
+    trimmed.to_string()
+}
+
+fn ltspice_inductor_name(name: &str) -> String {
+    if name.to_ascii_uppercase().starts_with('L') {
+        name.to_string()
+    } else {
+        format!("L_{name}")
+    }
+}
+
+fn ltspice_coupling_name(name: &str) -> String {
+    if name.to_ascii_uppercase().starts_with('K') {
+        name.to_string()
+    } else {
+        format!("K_{name}")
+    }
+}
+
 /// Generates an LTspice XVII/24 `.asc` schematic from canonical Schematic IR.
 /// Standard bundled symbols are transformed and routed in their actual `.asy`
 /// geometry. The coordinate proof is repeated after target adaptation.
@@ -606,13 +722,28 @@ pub fn generate_ltspice_asc(
             ));
         }
     }
+    let mut emitted_flags = BTreeSet::new();
     for label in &native_labels {
+        emitted_flags.insert(label.text.to_ascii_uppercase());
         out.push_str(&format!(
             "FLAG {} {} {}\n",
             label.point.x * 8,
             label.point.y * 8,
             label.text
         ));
+    }
+    for ic in &circuit.initial_conditions {
+        if emitted_flags.insert(ic.net.to_ascii_uppercase())
+            && let Some(net) = schematic
+                .nets
+                .iter()
+                .find(|net| net.name.eq_ignore_ascii_case(&ic.net))
+            && let Some(pin_ref) = net.pins.first()
+            && let Some(&(px, py)) =
+                pin_points.get(&(pin_ref.component.clone(), pin_ref.pin.clone()))
+        {
+            out.push_str(&format!("FLAG {px} {py} {}\n", ic.net));
+        }
     }
     for (component, lt_symbol, x, y, transform) in placements {
         out.push_str(&format!(
@@ -640,6 +771,7 @@ pub fn generate_ltspice_asc(
             out.push_str(&format!("WINDOW {window} {wx} {wy} {alignment} 2\n"));
         }
         let source_prefix = match component.symbol {
+            CatalogSymbol::Inductor => Some('L'),
             CatalogSymbol::VoltageSource => Some('V'),
             CatalogSymbol::CurrentSource => Some('I'),
             CatalogSymbol::Vcvs => Some('E'),
@@ -690,16 +822,34 @@ pub fn generate_ltspice_asc(
             if !emitted_models.insert(model.name.to_ascii_uppercase()) {
                 continue;
             }
-            let directive = match &model.definition {
-                ModelDefinition::Device { directive }
-                | ModelDefinition::Subcircuit { directive, .. } => directive.clone(),
-                ModelDefinition::ExternalSubcircuit { metadata } => {
-                    format!(".include \"{}\"", metadata.resource)
+            match &model.definition {
+                ModelDefinition::Device { directive } => {
+                    for line in directive.lines().filter(|line| !line.trim().is_empty()) {
+                        out.push_str(&format!("TEXT 32 {directive_y} Left 2 !{}\n", line.trim()));
+                        directive_y += DIRECTIVE_SPACING;
+                    }
                 }
-            };
-            for line in directive.lines().filter(|line| !line.trim().is_empty()) {
-                out.push_str(&format!("TEXT 32 {directive_y} Left 2 !{line}\n"));
-                directive_y += 16;
+                ModelDefinition::Subcircuit { directive, .. } => {
+                    let translated: Vec<String> = directive
+                        .lines()
+                        .filter(|line| !line.trim().is_empty())
+                        .map(translate_ngspice_line_to_ltspice)
+                        .collect();
+                    if !translated.is_empty() {
+                        out.push_str(&format!(
+                            "TEXT 32 {directive_y} Left 2 !{}\n",
+                            translated.join("\\n")
+                        ));
+                        directive_y += translated.len() as i32 * DIRECTIVE_SPACING + 12;
+                    }
+                }
+                ModelDefinition::ExternalSubcircuit { metadata } => {
+                    out.push_str(&format!(
+                        "TEXT 32 {directive_y} Left 2 !.include \"{}\"\n",
+                        metadata.resource
+                    ));
+                    directive_y += DIRECTIVE_SPACING;
+                }
             }
         }
     }
@@ -723,35 +873,42 @@ pub fn generate_ltspice_asc(
                     format_spice_number(value.value)
                 )
             };
+            let lines = [
+                format!(".subckt {name} p_out n_out ctrl_p ctrl_n"),
+                "V_SENSE ctrl_p ctrl_n 0".to_string(),
+                card,
+                ".ends".to_string(),
+            ];
             out.push_str(&format!(
-                "TEXT 32 {directive_y} Left 2 !.subckt {name} p_out n_out ctrl_p ctrl_n\n"
+                "TEXT 32 {directive_y} Left 2 !{}\n",
+                lines.join("\\n")
             ));
-            directive_y += 16;
-            out.push_str(&format!(
-                "TEXT 32 {directive_y} Left 2 !V_SENSE ctrl_p ctrl_n 0\n"
-            ));
-            directive_y += 16;
-            out.push_str(&format!("TEXT 32 {directive_y} Left 2 !{card}\n"));
-            directive_y += 16;
-            out.push_str(&format!("TEXT 32 {directive_y} Left 2 !.ends\n"));
-            directive_y += 16;
+            directive_y += lines.len() as i32 * DIRECTIVE_SPACING + 12;
         }
     }
-    for coupling in &circuit.couplings {
+    let mut couplings = circuit.couplings.clone();
+    couplings.sort_by(|left, right| left.name.cmp(&right.name));
+    for coupling in &couplings {
         let coeff = format_spice_number(coupling.coefficient.value);
-        let inductors = coupling.inductors.join(" ");
+        let inductors = coupling
+            .inductors
+            .iter()
+            .map(|ind| ltspice_inductor_name(ind))
+            .collect::<Vec<_>>()
+            .join(" ");
+        let k_name = ltspice_coupling_name(&coupling.name);
         out.push_str(&format!(
-            "TEXT 32 {directive_y} Left 2 !K{} {} {}\n",
-            coupling.name, inductors, coeff
+            "TEXT 32 {directive_y} Left 2 !{k_name} {inductors} {coeff}\n"
         ));
-        directive_y += 16;
+        directive_y += DIRECTIVE_SPACING;
     }
     for ic in &circuit.initial_conditions {
         out.push_str(&format!(
             "TEXT 32 {directive_y} Left 2 !.ic V({})={}\n",
-            ic.net, ic.voltage_expr
+            ic.net,
+            format_spice_number(ic.voltage)
         ));
-        directive_y += 24;
+        directive_y += DIRECTIVE_SPACING;
     }
     for (index, analysis) in circuit.analyses.iter().enumerate() {
         let mut command = format_analysis(analysis, circuit);
@@ -771,7 +928,7 @@ pub fn generate_ltspice_asc(
         out.push_str(&format!(
             "TEXT 32 {directive_y} Left 2 {marker}.{command}\n"
         ));
-        directive_y += 16;
+        directive_y += DIRECTIVE_SPACING;
     }
     Ok(out)
 }

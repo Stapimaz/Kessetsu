@@ -282,10 +282,23 @@ fn cli_inputs_are_compact_repeatable_source_safe_and_exportable() {
         "json",
     ]);
     assert_eq!(exported.status.code(), Some(0));
-    assert_eq!(
-        std::fs::read_to_string(workspace.path().join("effective.spice")).unwrap(),
-        result["debug"]["spice_netlist"].as_str().unwrap()
+    let exported_spice = std::fs::read_to_string(workspace.path().join("effective.spice")).unwrap();
+    let runner_body = result["debug"]["spice_netlist"]
+        .as_str()
+        .unwrap()
+        .split_once("\n.control\n")
+        .unwrap()
+        .0;
+    assert!(
+        exported_spice.starts_with(runner_body),
+        "standalone export must preserve resolved circuit body:\n{exported_spice}"
     );
+    assert!(exported_spice.contains("\n.ac dec 80 10 100000\n"));
+    assert!(exported_spice.contains("\n.tran 1e-5 0.01\n"));
+    assert!(exported_spice.ends_with("\n.end\n"));
+    assert!(!exported_spice.contains(".control"));
+    assert!(!exported_spice.contains("wrdata"));
+    assert!(!exported_spice.contains("quit"));
     assert_eq!(std::fs::read_to_string(path).unwrap(), source);
     assert!(!workspace.path().join("circuit.spice").exists());
 }

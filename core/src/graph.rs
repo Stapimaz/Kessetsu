@@ -461,7 +461,7 @@ fn component_net_names(graph: &NetlistGraph, component: &IRComponent) -> Vec<Str
         .collect()
 }
 
-pub fn generate_spice(circuit: &CircuitIR, graph: &NetlistGraph) -> String {
+fn generate_spice_body(circuit: &CircuitIR, graph: &NetlistGraph) -> String {
     let mut spice = String::from("* Kessetsu Generated SPICE Netlist\n");
     let mut used_models = BTreeSet::new();
 
@@ -674,6 +674,50 @@ pub fn generate_spice(circuit: &CircuitIR, graph: &NetlistGraph) -> String {
         }
     }
 
+    let mut net_counts: HashMap<NetId, usize> = HashMap::new();
+    let mut nc_nets: HashSet<NetId> = HashSet::new();
+
+    for (pin, net) in &graph.pin_to_net {
+        *net_counts.entry(*net).or_insert(0) += 1;
+        if pin.starts_with("nc.") || pin == "nc" {
+            nc_nets.insert(*net);
+        }
+    }
+
+    let mut dangling_net_names: Vec<_> = net_counts
+        .into_iter()
+        .filter(|(net, count)| *net != NetId::GROUND && (*count == 1 || nc_nets.contains(net)))
+        .map(|(net, _)| graph.get_net_name(net))
+        .collect();
+    dangling_net_names.sort();
+
+    for (dummy_count, net_name) in dangling_net_names.into_iter().enumerate() {
+        spice.push_str(&format!("R_dummy_{} {} 0 1G\n", dummy_count, net_name));
+    }
+
+    spice
+}
+
+/// Generates a clean standalone SPICE netlist for external simulators
+/// (standard `.op`/`.ac`/`.tran`/`.dc` cards + `.end`, without Kessetsu's
+/// internal Ngspice `wrdata`/`quit` `.control` runner block).
+pub fn generate_standalone_spice(circuit: &CircuitIR, graph: &NetlistGraph) -> String {
+    let mut spice = generate_spice_body(circuit, graph);
+    if !circuit.analyses.is_empty() {
+        spice.push('\n');
+        for analysis in &circuit.analyses {
+            spice.push('.');
+            spice.push_str(&format_analysis(analysis, circuit));
+            spice.push('\n');
+        }
+    }
+    spice.push_str("\n.end\n");
+    spice
+}
+
+pub fn generate_spice(circuit: &CircuitIR, graph: &NetlistGraph) -> String {
+    let mut spice = generate_spice_body(circuit, graph);
+
     let mut has_sim = false;
     let mut control_block = String::from("\n.control\n");
     if !circuit.analyses.is_empty() {
@@ -703,27 +747,6 @@ pub fn generate_spice(circuit: &CircuitIR, graph: &NetlistGraph) -> String {
             "wrdata {} all\n",
             analysis_data_filename(index, analysis)
         ));
-    }
-
-    let mut net_counts: HashMap<NetId, usize> = HashMap::new();
-    let mut nc_nets: HashSet<NetId> = HashSet::new();
-
-    for (pin, net) in &graph.pin_to_net {
-        *net_counts.entry(*net).or_insert(0) += 1;
-        if pin.starts_with("nc.") || pin == "nc" {
-            nc_nets.insert(*net);
-        }
-    }
-
-    let mut dangling_net_names: Vec<_> = net_counts
-        .into_iter()
-        .filter(|(net, count)| *net != NetId::GROUND && (*count == 1 || nc_nets.contains(net)))
-        .map(|(net, _)| graph.get_net_name(net))
-        .collect();
-    dangling_net_names.sort();
-
-    for (dummy_count, net_name) in dangling_net_names.into_iter().enumerate() {
-        spice.push_str(&format!("R_dummy_{} {} 0 1G\n", dummy_count, net_name));
     }
 
     let mut main_analysis = "tran";

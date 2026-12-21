@@ -568,32 +568,32 @@ fn svg_visual_golden_hashes_are_cross_platform_stable() {
         (
             "minimal",
             CORPUS[0].1,
-            "5adc74f16efa9a652d03aefa42c22dd2727545023238fbd01e05d02d6bab6709",
+            "88a4e03e67cc5e2306e041e2b6fd9c3802bdb9deb09388e8e01eb56909d73b3a",
         ),
         (
             "rc_filter",
             CORPUS[1].1,
-            "8a7a9516930cb7db5398d7bceea4dfcdcfc3492d035d4b7f5d6438b828f2f9df",
+            "913edbec76914a933de1af908b51036ba9fa69fd256f815888bd3332526a9c3c",
         ),
         (
             "wheatstone",
             CORPUS[2].1,
-            "36267ffc5771be9c94793810cda544301f98b59a3ec5f5271b58027faccaf00a",
+            "43a517dfc9680e7ff81c8c8483694f5685907903f7a39c7beb87716c5c90d008",
         ),
         (
             "gain_stage",
             CORPUS[3].1,
-            "d7f835a9db8ee297e85ca8801a260bc9f5821041fa8979d816cd3e38e3704c2a",
+            "81bd3642b99c8f040485f9c08fdcb354a50e09a87cc0e1fd51e2f1ee35fe8ead",
         ),
         (
             "high_fanout",
             CORPUS[4].1,
-            "58211c2e993b3ea3b33032324ce2644d26957a62b0abb00c9360d7244b1613b4",
+            "2d690ff94ad3d17d0796c3f7c696ea45f6267a7743e186db8a16e81da8863eb8",
         ),
         (
             "power_amplifier",
             CORPUS[5].1,
-            "c3acfe0dbb87e15692d23ebb054fce8009d38e39878598dd893c7ddb14504730",
+            "ea4693400d7fbc536d770245dcfcd471543b161524ec0f47b775cc7c95516f2b",
         ),
     ] {
         let actual = svg_hash(source);
@@ -688,4 +688,258 @@ fn user_named_fanout_net_is_not_treated_as_an_unnamed_supply_rail() {
         "named bus loads should stay in compact columns"
     );
     assert!(schematic.quality.passed, "{:?}", schematic.quality.issues);
+}
+
+#[test]
+fn four_pin_nmos_and_pmos_route_without_self_blocking() {
+    let nmos_4pin = "\
+net GND
+net VDD
+net GATE
+net DRAIN
+net SRC
+net VSUB
+source VP 5V
+source VG 2.5V
+source VB -1V
+mosfet M1 IRF540
+resistor RD 1k
+resistor RS 220
+resistor RB 10k
+connect VP.plus, RD.p1 to VDD
+connect VP.minus, VG.minus, VB.plus, RS.p2, RB.p2 to GND
+connect VG.plus, M1.g to GATE
+connect RD.p2, M1.d to DRAIN
+connect M1.s, RS.p1 to SRC
+connect VB.minus, M1.b, RB.p1 to VSUB
+simulate op
+";
+    let pmos_4pin = "\
+net GND
+net VDD
+net GATE
+net DRAIN
+net SRC
+net VWELL
+source VP 5V
+source VG 1.5V
+source VW 6V
+mosfet M1 BSS84
+resistor RD 1k
+resistor RS 220
+resistor RW 10k
+connect VP.plus, RS.p1 to VDD
+connect VP.minus, VG.minus, VW.minus, RD.p2, RW.p2 to GND
+connect VG.plus, M1.g to GATE
+connect RS.p2, M1.s to SRC
+connect M1.d, RD.p1 to DRAIN
+connect VW.plus, M1.b, RW.p1 to VWELL
+simulate op
+";
+    for (name, source) in [("nmos_4pin", nmos_4pin), ("pmos_4pin", pmos_4pin)] {
+        let report = compile_source(source, CompileOptions::all_outputs());
+        assert!(
+            !report.has_errors(),
+            "{name} failed: {:?}",
+            report.diagnostics
+        );
+        let sch = report.schematic.expect("schematic generated");
+        assert!(
+            sch.connectivity.verified,
+            "{name}: {:?}",
+            sch.connectivity.errors
+        );
+        let m1 = component(&sch, "M1");
+        assert_eq!(m1.bounds.max.x - m1.bounds.min.x, 2, "{name} width");
+        assert_eq!(m1.bounds.max.y - m1.bounds.min.y, 2, "{name} height");
+        let bulk = m1
+            .pins
+            .iter()
+            .find(|pin| pin.name == "b")
+            .expect("bulk pin");
+        assert!(
+            bulk.escape.x < m1.bounds.min.x
+                || bulk.escape.x > m1.bounds.max.x
+                || bulk.escape.y < m1.bounds.min.y
+                || bulk.escape.y > m1.bounds.max.y,
+            "{name}: bulk escape {:?} must lie outside bounds {:?}",
+            bulk.escape,
+            m1.bounds
+        );
+    }
+}
+
+#[test]
+fn four_stage_discrete_amplifiers_route_with_verified_connectivity() {
+    let harness = "\
+net GND
+net VCC
+net VEE
+net SRC
+net IN
+net OUT
+source VP 15V
+source VN 15V
+source VIN sine_ac(0V, 6mV, 1kHz, 1V)
+resistor RS 50
+resistor RL 8
+use Amplifier U1
+connect VP.plus to VCC
+connect VP.minus to GND
+connect VN.plus to GND
+connect VN.minus to VEE
+connect VIN.plus to SRC
+connect VIN.minus to GND
+connect RS.p1 to SRC
+connect RS.p2 to IN
+connect U1.in to IN
+connect U1.out to OUT
+connect U1.vcc to VCC
+connect U1.vee to VEE
+connect U1.gnd to GND
+connect RL.p1 to OUT
+connect RL.p2 to GND
+simulate op
+";
+    let designs = [
+        (
+            "reference_design",
+            include_str!("../../examples/assignment-amplifier/reference_design.kess"),
+        ),
+        (
+            "claude-opus-5.5",
+            include_str!("../../examples/assignment-amplifier/agent-designs/claude-opus-5.5.kess"),
+        ),
+        (
+            "gemini-4-neon",
+            include_str!("../../examples/assignment-amplifier/agent-designs/gemini-4-neon.kess"),
+        ),
+    ];
+    let mut failures = Vec::new();
+    for (name, design) in designs {
+        let composed = format!("{design}\n{harness}");
+        let report = compile_source(&composed, CompileOptions::all_outputs());
+        if report.has_errors() {
+            failures.push(format!("{name} failed: {:?}", report.diagnostics));
+            continue;
+        }
+        let sch = report.schematic.expect("schematic generated");
+        if !sch.connectivity.verified || !sch.connectivity.errors.is_empty() {
+            failures.push(format!(
+                "{name} connectivity errors: {:?}",
+                sch.connectivity.errors
+            ));
+        }
+        if !sch.quality.passed {
+            failures.push(format!("{name} quality issues: {:?}", sch.quality.issues));
+        }
+    }
+    assert!(failures.is_empty(), "{}", failures.join("\n"));
+}
+
+#[test]
+fn svg_symbols_render_voltage_source_ground_flags_crossings_and_diode_variants() {
+    // 1. VoltageSource (+ with both arms and upright screen-horizontal -) & symmetric Ground
+    let minimal_svg = schematic_svg::render_svg(&schematic(CORPUS[0].1));
+    assert!(
+        minimal_svg.contains("M 0 0 v 7 M -10 7 h 20 M -7 12 h 14 M -4 17 h 8"),
+        "Ground symbol must use symmetric absolute bars:\n{minimal_svg}"
+    );
+    // In Orientation::Down, VoltageSource has '+' at local (0.72, 0) with both H and V arms,
+    // and '-' as local vertical bar at x = 1.28 (which rotates 90 deg to horizontal '—').
+    assert!(
+        minimal_svg.contains("M 18.88 0 H 27.2 M 23.04 -4.16 V 4.16 M 40.96 -4.16 V 4.16"),
+        "VoltageSource (Down) must draw proper '+' near plus and horizontal '-' near minus:\n{minimal_svg}"
+    );
+
+    // 2. Dynamic signal flag width for long net names
+    let long_flag_source = "\
+net GND
+net VERY_LONG_SIGNAL_BUS_NAME
+source V1 5V
+resistor R1 1k
+resistor R2 1k
+resistor R3 1k
+resistor R4 1k
+resistor R5 1k
+resistor R6 1k
+resistor R7 1k
+resistor R8 1k
+connect V1.minus, R1.p2, R2.p2, R3.p2, R4.p2, R5.p2, R6.p2, R7.p2, R8.p2 to GND
+connect V1.plus, R1.p1, R2.p1, R3.p1, R4.p1, R5.p1, R6.p1, R7.p1, R8.p1 to VERY_LONG_SIGNAL_BUS_NAME
+";
+    let long_svg = schematic_svg::render_svg(&schematic(long_flag_source));
+    let expected_w = "VERY_LONG_SIGNAL_BUS_NAME".len() as i32 * 9 + 14;
+    assert!(
+        long_svg.contains(&format!(
+            "M 0 0 h 10 M 10 0 l 5 -9 h {expected_w} v 18 h -{expected_w} Z"
+        )),
+        "Signal flag must size dynamically to fit long net name:\n{long_svg}"
+    );
+
+    // 3. Diode variants (Standard, Zener, Schottky, LED)
+    let diodes_source = "\
+net GND
+net IN
+net N1
+net N2
+net N3
+net N4
+source V1 12V
+diode D_STD 1N4148
+diode D_ZEN 1N4733A
+diode D_SCH 1N5819
+diode D_LED LED_RED
+resistor R1 1k
+resistor R2 1k
+resistor R3 1k
+resistor R4 1k
+connect V1.minus, R1.p2, R2.p2, R3.p2, R4.p2 to GND
+connect V1.plus, D_STD.p1, D_ZEN.p1, D_SCH.p1, D_LED.p1 to IN
+connect D_STD.p2, R1.p1 to N1
+connect D_ZEN.p2, R2.p1 to N2
+connect D_SCH.p2, R3.p1 to N3
+connect D_LED.p2, R4.p1 to N4
+";
+    let diode_svg = schematic_svg::render_svg(&schematic(diodes_source));
+    assert!(diode_svg.contains("class=\"diode-zener\""), "{diode_svg}");
+    assert!(
+        diode_svg.contains("class=\"diode-schottky\""),
+        "{diode_svg}"
+    );
+    assert!(diode_svg.contains("class=\"diode-led\""), "{diode_svg}");
+
+    // 4. Crossing bridge matches wire color/width and masks only the horizontal segment
+    let crossing_source = "\
+net GND
+net A
+net B
+source V1 5V
+source V2 3V
+resistor R1 1k
+resistor R2 1k
+resistor R3 1k
+resistor R4 1k
+connect V1.minus, V2.minus, R3.p2, R4.p2 to GND
+connect V1.plus, R1.p1, R4.p1 to A
+connect V2.plus, R2.p1, R3.p1 to B
+connect R1.p2 to B
+connect R2.p2 to A
+";
+    let sch = schematic(crossing_source);
+    let svg = schematic_svg::render_svg(&sch);
+    if !sch.crossings.is_empty() {
+        assert!(
+            !svg.contains("r=\"5\" fill=\"#fff\""),
+            "crossing bridge must not cut a circular gap in the vertical wire:\n{svg}"
+        );
+        assert!(
+            svg.contains("stroke=\"#ffffff\" stroke-width=\"4\""),
+            "crossing bridge must mask only the horizontal wire:\n{svg}"
+        );
+        assert!(
+            svg.contains("stroke=\"#315f8a\" stroke-width=\"1.75\" stroke-linecap=\"round\""),
+            "crossing hop arc must match wire style:\n{svg}"
+        );
+    }
 }

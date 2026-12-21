@@ -391,13 +391,13 @@ pub fn component_definition(kind: &ComponentKind) -> ComponentDefinition {
         }
         ComponentKind::Diode => definition(CatalogSymbol::Diode, "Diode", "D", 2, 1, TWO_PIN),
         ComponentKind::BJT(BJTPolarity::NPN) => {
-            definition(CatalogSymbol::Bjt, "Transistor", "Q", 3, 3, BJT_NPN_PINS)
+            definition(CatalogSymbol::Bjt, "Transistor", "Q", 2, 2, BJT_NPN_PINS)
         }
         ComponentKind::BJT(BJTPolarity::PNP) => {
-            definition(CatalogSymbol::Bjt, "Transistor", "Q", 3, 3, BJT_PNP_PINS)
+            definition(CatalogSymbol::Bjt, "Transistor", "Q", 2, 2, BJT_PNP_PINS)
         }
         ComponentKind::MOSFET(_) => {
-            definition(CatalogSymbol::Mosfet, "Mosfet", "M", 3, 3, MOSFET_PINS)
+            definition(CatalogSymbol::Mosfet, "Mosfet", "M", 2, 2, MOSFET_PINS)
         }
         ComponentKind::JFET(polarity) => match polarity {
             JFETPolarity::NJF => JFET_NJF_SPEC,
@@ -514,18 +514,19 @@ pub fn through_pin(kind: &ComponentKind, entry_pin: &str) -> Option<&'static str
         ComponentKind::BJT(_) => match entry_pin {
             "c" => Some("e"),
             "e" => Some("c"),
-            "b" => Some("e"),
+            "b" => Some("c"),
             _ => None,
         },
         ComponentKind::MOSFET(_) => match entry_pin {
             "d" => Some("s"),
             "s" => Some("d"),
-            "g" => Some("s"),
+            "g" => Some("d"),
             _ => None,
         },
         ComponentKind::JFET(_) => match entry_pin {
             "d" => Some("s"),
             "s" => Some("d"),
+            "g" => Some("d"),
             _ => None,
         },
         ComponentKind::OpAmp | ComponentKind::ExternalDevice(ExternalDeviceFamily::Comparator) => {

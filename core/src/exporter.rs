@@ -421,19 +421,17 @@ pub fn export_report(
                     external_models.join("; ")
                 ));
             }
-            (
-                report
-                    .spice_netlist
-                    .as_ref()
-                    .ok_or_else(|| ExportError {
-                        code: "KES-X011".to_string(),
-                        message: "canonical SPICE is unavailable".to_string(),
-                        diagnostics: Vec::new(),
-                    })?
-                    .as_bytes()
-                    .to_vec(),
-                true,
-            )
+            let spice = if let Some(circuit) = report.ir.as_ref() {
+                let graph = crate::graph::NetlistGraph::build(circuit);
+                crate::graph::generate_standalone_spice(circuit, &graph)
+            } else {
+                report.spice_netlist.clone().ok_or_else(|| ExportError {
+                    code: "KES-X011".to_string(),
+                    message: "canonical SPICE is unavailable".to_string(),
+                    diagnostics: Vec::new(),
+                })?
+            };
+            (spice.into_bytes(), true)
         }
         ExportFormat::Kicad => {
             let schematic = schematic(report)?;
@@ -525,7 +523,6 @@ pub fn export_report(
             )
         }
         ExportFormat::BomCsv => {
-            let schematic = schematic(report)?;
             let circuit = report.ir.as_ref().ok_or_else(|| ExportError {
                 code: "KES-X019".to_string(),
                 message: "typed Circuit IR is unavailable for BOM export".to_string(),
@@ -560,8 +557,11 @@ pub fn export_report(
                 ));
             }
             (
-                crate::handoff::generate_bom_csv(circuit, schematic),
-                schematic.connectivity.verified,
+                crate::handoff::generate_bom_csv(circuit),
+                report
+                    .schematic
+                    .as_ref()
+                    .is_some_and(|schematic| schematic.connectivity.verified),
             )
         }
         ExportFormat::HandoffJson => {

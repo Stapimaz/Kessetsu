@@ -1,8 +1,9 @@
 use crate::component::component_definition;
+use crate::graph::format_spice_number;
 use crate::ir::{
-    CircuitIR, ComponentKind, PartRatingKind, PhysicalPartAssignment, PhysicalPartManifest,
+    CircuitIR, ComponentKind, ComponentParams, IRComponent, PartRatingKind, PhysicalPartAssignment,
+    PhysicalPartManifest, Quantity, SIUnit,
 };
-use crate::schematic::Schematic;
 use crate::sim_result::format_quantity;
 use serde::Serialize;
 use sha2::{Digest, Sha256};
@@ -14,6 +15,7 @@ pub const HANDOFF_SCHEMA_VERSION: &str = "kessetsu.handoff.v2";
 struct BomKey {
     kind: String,
     electrical: String,
+    canonical_quantity: String,
     manufacturer: String,
     mpn: String,
     footprint: String,
@@ -144,26 +146,119 @@ fn csv_field(value: &str) -> String {
     format!("\"{}\"", value.replace('"', "\"\""))
 }
 
-pub fn generate_bom_csv(circuit: &CircuitIR, schematic: &Schematic) -> Vec<u8> {
-    let schematic_components = schematic
-        .components
-        .iter()
-        .map(|component| (component.id.as_str(), component))
-        .collect::<BTreeMap<_, _>>();
+fn unit_symbol(unit: SIUnit) -> &'static str {
+    match unit {
+        SIUnit::Ohm => "Ω",
+        SIUnit::Farad => "F",
+        SIUnit::Henry => "H",
+        SIUnit::Volt => "V",
+        SIUnit::Ampere => "A",
+        SIUnit::Hertz => "Hz",
+        SIUnit::Second => "s",
+        SIUnit::Watt => "W",
+        SIUnit::Joule => "J",
+        SIUnit::Ratio => "",
+        SIUnit::Percent => "%",
+        SIUnit::Degree => "°",
+        SIUnit::Siemens => "S",
+    }
+}
+
+fn format_exact_quantity(quantity: &Quantity) -> String {
+    let value = if quantity.value == 0.0 {
+        0.0
+    } else {
+        quantity.value
+    };
+    if matches!(
+        quantity.unit,
+        SIUnit::Ratio | SIUnit::Percent | SIUnit::Degree
+    ) {
+        return format!(
+            "{}{}",
+            format_spice_number(value),
+            unit_symbol(quantity.unit)
+        );
+    }
+    let magnitude = value.abs();
+    if magnitude > 0.0 && !(1e-15..1e12).contains(&magnitude) {
+        return format!(
+            "{} {}",
+            format_spice_number(value),
+            unit_symbol(quantity.unit)
+        );
+    }
+    let (scale, prefix) = if magnitude == 0.0 {
+        (1.0, "")
+    } else if magnitude >= 1e9 {
+        (1e9, "G")
+    } else if magnitude >= 1e6 {
+        (1e6, "M")
+    } else if magnitude >= 1e3 {
+        (1e3, "k")
+    } else if magnitude >= 1.0 {
+        (1.0, "")
+    } else if magnitude >= 1e-3 {
+        (1e-3, "m")
+    } else if magnitude >= 1e-6 {
+        (1e-6, "µ")
+    } else if magnitude >= 1e-9 {
+        (1e-9, "n")
+    } else {
+        (1e-12, "p")
+    };
+    let scaled = value / scale;
+    let mut number = format!("{scaled:.9}");
+    while number.contains('.') && number.ends_with('0') {
+        number.pop();
+    }
+    if number.ends_with('.') {
+        number.pop();
+    }
+    format!("{number} {prefix}{}", unit_symbol(quantity.unit))
+}
+
+fn component_electrical_and_key(component: &IRComponent) -> (String, String) {
+    let (base_display, base_key) = match &component.parameters {
+        ComponentParams::TwoPinPassive { value } => (
+            format_exact_quantity(value),
+            format!("{}:{:?}", format_spice_number(value.value), value.unit),
+        ),
+        ComponentParams::JFETParams { model } => (model.clone(), model.clone()),
+        _ => {
+            let model = component
+                .model
+                .as_ref()
+                .map(|model| model.name.clone())
+                .unwrap_or_default();
+            (model.clone(), model)
+        }
+    };
+    if component.instance_parameters.is_empty() {
+        (base_display, base_key)
+    } else {
+        let params = component
+            .instance_parameters
+            .iter()
+            .map(|(name, value)| format!("{name}={}", format_spice_number(value.value)))
+            .collect::<Vec<_>>()
+            .join(";");
+        (
+            format!("{base_display} ({params})"),
+            format!("{base_key}|{params}"),
+        )
+    }
+}
+
+pub fn generate_bom_csv(circuit: &CircuitIR) -> Vec<u8> {
     let mut groups = BTreeMap::<BomKey, Vec<String>>::new();
     for component in circuit
         .components
         .iter()
         .filter(|component| included_in_bom(&component.kind))
     {
-        let drawn = schematic_components.get(component.id.as_str());
-        let reference = drawn
-            .map(|component| component.reference.clone())
-            .unwrap_or_else(|| component.id.clone());
-        let electrical = drawn
-            .and_then(|component| component.value.clone().or(component.model.clone()))
-            .or_else(|| component.model.as_ref().map(|model| model.name.clone()))
-            .unwrap_or_default();
+        let reference = component.id.clone();
+        let (electrical, canonical_quantity) = component_electrical_and_key(component);
         let part = part_for(circuit, &component.id);
         let manufacturer = part
             .and_then(|part| part.manufacturer.clone())
@@ -191,6 +286,7 @@ pub fn generate_bom_csv(circuit: &CircuitIR, schematic: &Schematic) -> Vec<u8> {
             .entry(BomKey {
                 kind: component_definition(&component.kind).display_name.into(),
                 electrical,
+                canonical_quantity,
                 manufacturer,
                 mpn,
                 footprint,

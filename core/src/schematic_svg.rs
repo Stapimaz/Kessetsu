@@ -1,5 +1,7 @@
 use crate::component::{CatalogSymbol, PinSide};
-use crate::schematic::{NetKind, Point, Schematic, SchematicComponent, SchematicText, TextAnchor};
+use crate::schematic::{
+    NetKind, Orientation, Point, Schematic, SchematicComponent, SchematicText, TextAnchor,
+};
 
 const SCALE: i32 = 32;
 const TEXT_SUBGRID: i32 = 8;
@@ -23,25 +25,51 @@ fn local(value: f32) -> f32 {
 
 fn symbol_width(symbol: CatalogSymbol) -> f32 {
     match symbol {
-        CatalogSymbol::Resistor
-        | CatalogSymbol::Capacitor
-        | CatalogSymbol::Inductor
-        | CatalogSymbol::Diode
-        | CatalogSymbol::VoltageSource
-        | CatalogSymbol::CurrentSource
-        | CatalogSymbol::ModulePort
-        | CatalogSymbol::ExternalTwoTerminal
-        | CatalogSymbol::Vcvs
-        | CatalogSymbol::Vccs
-        | CatalogSymbol::Ccvs
-        | CatalogSymbol::Cccs
-        | CatalogSymbol::Jfet { .. }
-        | CatalogSymbol::Switch => 2.0,
-        CatalogSymbol::Bjt | CatalogSymbol::Mosfet | CatalogSymbol::OpAmp => 3.0,
+        CatalogSymbol::OpAmp => 3.0,
+        _ => 2.0,
     }
 }
 
-fn bjt_emitter_arrow(pnp: bool) -> [(f32, f32); 3] {
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum DiodeVisualKind {
+    Standard,
+    Zener,
+    Schottky,
+    Led,
+}
+
+pub(crate) fn diode_visual_kind(component: &SchematicComponent) -> DiodeVisualKind {
+    if let Some(variant) = component.variant.as_deref() {
+        if variant.eq_ignore_ascii_case("zener") {
+            return DiodeVisualKind::Zener;
+        }
+        if variant.eq_ignore_ascii_case("schottky") {
+            return DiodeVisualKind::Schottky;
+        }
+        if variant.eq_ignore_ascii_case("led") {
+            return DiodeVisualKind::Led;
+        }
+    }
+    if let Some(model) = component.model.as_deref() {
+        let upper = model.to_ascii_uppercase();
+        if upper.starts_with("LED") {
+            return DiodeVisualKind::Led;
+        }
+        if upper.starts_with("1N47")
+            || upper.starts_with("BZX")
+            || upper.starts_with("BZV")
+            || upper.contains("ZENER")
+        {
+            return DiodeVisualKind::Zener;
+        }
+        if upper.starts_with("1N58") || upper.starts_with("BAT") || upper.contains("SCHOTTKY") {
+            return DiodeVisualKind::Schottky;
+        }
+    }
+    DiodeVisualKind::Standard
+}
+
+pub(crate) fn bjt_emitter_arrow(pnp: bool) -> [(f32, f32); 3] {
     if pnp {
         // The centroid lies on the collector/emitter branch. The tip points
         // toward the base, as required for a PNP symbol.
@@ -97,27 +125,75 @@ fn symbol_markup(component: &SchematicComponent) -> String {
             end = local(2.0),
             up = local(-0.42)
         ),
-        CatalogSymbol::Diode => format!(
-            "<path {stroke} d=\"M 0 0 H {a} M {b} {top} V {bottom} M {b} 0 H {end}\"/><path d=\"M {a} {top} L {b} 0 L {a} {bottom} Z\" fill=\"#ffffff\" stroke=\"#172033\" stroke-width=\"2\"/>",
-            a = local(0.72),
-            b = local(1.28),
-            top = local(-0.42),
-            bottom = local(0.42),
-            end = local(2.0)
-        ),
-        CatalogSymbol::VoltageSource => format!(
-            "<path {stroke} d=\"M 0 0 H {left} M {right} 0 H {end}\"/><circle {stroke} cx=\"{center}\" cy=\"0\" r=\"{radius}\"/><path {stroke} d=\"M {center} {p1} V {p2} M {m1} {minus} H {m2}\"/>",
-            left = local(0.45),
-            right = local(1.55),
-            end = local(2.0),
-            center = local(1.0),
-            radius = local(0.55),
-            p1 = local(-0.28),
-            p2 = local(-0.02),
-            m1 = local(0.86),
-            m2 = local(1.14),
-            minus = local(0.24)
-        ),
+        CatalogSymbol::Diode => {
+            let a = local(0.72);
+            let b = local(1.28);
+            let top = local(-0.42);
+            let bottom = local(0.42);
+            let end = local(2.0);
+            let triangle = format!(
+                "<path d=\"M {a} {top} L {b} 0 L {a} {bottom} Z\" fill=\"#ffffff\" stroke=\"#172033\" stroke-width=\"2\"/>"
+            );
+            match diode_visual_kind(component) {
+                DiodeVisualKind::Standard => format!(
+                    "<path {stroke} d=\"M 0 0 H {a} M {b} {top} V {bottom} M {b} 0 H {end}\"/>{triangle}"
+                ),
+                DiodeVisualKind::Zener => format!(
+                    "<path {stroke} class=\"diode-zener\" d=\"M 0 0 H {a} M {zl} {zt} L {b} {top_z} V {bot_z} L {zr} {zb} M {b} 0 H {end}\"/>{triangle}",
+                    zl = local(1.12),
+                    zt = local(-0.46),
+                    top_z = local(-0.38),
+                    bot_z = local(0.38),
+                    zr = local(1.44),
+                    zb = local(0.46),
+                ),
+                DiodeVisualKind::Schottky => format!(
+                    "<path {stroke} class=\"diode-schottky\" d=\"M 0 0 H {a} M {sr} {ste} V {top} H {b} V {bottom} H {sl} V {sbe} M {b} 0 H {end}\"/>{triangle}",
+                    sr = local(1.44),
+                    ste = local(-0.28),
+                    sl = local(1.12),
+                    sbe = local(0.28),
+                ),
+                DiodeVisualKind::Led => format!(
+                    "<path {stroke} d=\"M 0 0 H {a} M {b} {top} V {bottom} M {b} 0 H {end}\"/>{triangle}<path class=\"diode-led\" stroke=\"#172033\" stroke-width=\"1.5\" fill=\"none\" stroke-linecap=\"round\" stroke-linejoin=\"round\" d=\"M {a1x0} {a1y0} L {a1x1} {a1y1} M {a1hx} {a1y1} H {a1x1} V {a1hy} M {a2x0} {a2y0} L {a2x1} {a2y1} M {a2hx} {a2y1} H {a2x1} V {a2hy}\"/>",
+                    a1x0 = local(0.96),
+                    a1y0 = local(-0.34),
+                    a1x1 = local(1.18),
+                    a1y1 = local(-0.56),
+                    a1hx = local(1.07),
+                    a1hy = local(-0.45),
+                    a2x0 = local(1.16),
+                    a2y0 = local(-0.24),
+                    a2x1 = local(1.38),
+                    a2y1 = local(-0.46),
+                    a2hx = local(1.27),
+                    a2hy = local(-0.35),
+                ),
+            }
+        }
+        CatalogSymbol::VoltageSource => {
+            let plus_cx = local(0.72);
+            let plus_l = local(0.59);
+            let plus_r = local(0.85);
+            let arm_neg = local(-0.13);
+            let arm_pos = local(0.13);
+            let minus_bar = match component.orientation {
+                Orientation::Down | Orientation::Up => {
+                    format!("M {} {arm_neg} V {arm_pos}", local(1.28))
+                }
+                Orientation::Right | Orientation::Left => {
+                    format!("M {} 0 H {}", local(1.15), local(1.41))
+                }
+            };
+            format!(
+                "<path {stroke} d=\"M 0 0 H {left} M {right} 0 H {end}\"/><circle {stroke} cx=\"{center}\" cy=\"0\" r=\"{radius}\"/><path {stroke} d=\"M {plus_l} 0 H {plus_r} M {plus_cx} {arm_neg} V {arm_pos} {minus_bar}\"/>",
+                left = local(0.45),
+                right = local(1.55),
+                end = local(2.0),
+                center = local(1.0),
+                radius = local(0.55),
+            )
+        }
         CatalogSymbol::CurrentSource => format!(
             "<path {stroke} d=\"M 0 0 H {left} M {right} 0 H {end}\"/><circle {stroke} cx=\"{center}\" cy=\"0\" r=\"{radius}\"/><path {stroke} d=\"M {a} 0 H {b} M {b} 0 L {tip} {up} M {b} 0 L {tip} {down}\"/>",
             left = local(0.45),
@@ -458,7 +534,7 @@ fn label_markup(label: &crate::schematic::NetLabel) -> String {
                 ),
             };
             format!(
-                "<g class=\"net-label ground\" data-net=\"{}\">{stub}<g transform=\"translate({anchor_x} {anchor_y}) rotate({rotation})\"><path d=\"M 0 0 v 7 m -10 0 h 20 m -7 5 h 14 m -4 5 h 8\" stroke=\"#172033\" stroke-width=\"2\" fill=\"none\"/></g></g>",
+                "<g class=\"net-label ground\" data-net=\"{}\">{stub}<g transform=\"translate({anchor_x} {anchor_y}) rotate({rotation})\"><path d=\"M 0 0 v 7 M -10 7 h 20 M -7 12 h 14 M -4 17 h 8\" stroke=\"#172033\" stroke-width=\"2\" fill=\"none\"/></g></g>",
                 label.net,
             )
         }
@@ -486,20 +562,22 @@ fn label_markup(label: &crate::schematic::NetLabel) -> String {
             )
         }
         NetKind::Signal => {
+            let text_w = (label.text.chars().count() as i32 * 9 + 14).max(34);
+            let text_offset = 15 + text_w / 2;
             let tag = |tag_x: i32, tag_y: i32, transform: &str| {
                 format!(
-                    "<g transform=\"translate({tag_x} {tag_y}) {transform}\"><path d=\"M 0 0 h 10 l 5 -5 h 34 v 10 h -34 Z\" fill=\"#eff6ff\" stroke=\"#2563eb\" stroke-width=\"1.5\"/></g>"
+                    "<g transform=\"translate({tag_x} {tag_y}) {transform}\"><path d=\"M 0 0 h 10 M 10 0 l 5 -9 h {text_w} v 18 h -{text_w} Z\" fill=\"#eff6ff\" stroke=\"#2563eb\" stroke-width=\"1.5\"/></g>"
                 )
             };
             let (shape, text_x, text_y, anchor) = match label.side {
-                PinSide::Right => (tag(x, y, ""), x + 30, y + 5, "middle"),
-                PinSide::Left => (tag(x, y, "scale(-1 1)"), x - 30, y + 5, "middle"),
+                PinSide::Right => (tag(x, y, ""), x + text_offset, y + 5, "middle"),
+                PinSide::Left => (tag(x, y, "scale(-1 1)"), x - text_offset, y + 5, "middle"),
                 PinSide::Top => (
                     format!(
                         "<path d=\"M {x} {y} v -10\" stroke=\"#2563eb\" stroke-width=\"1.5\"/>{}",
                         tag(x, y - 10, "")
                     ),
-                    x + 30,
+                    x + text_offset,
                     y - 5,
                     "middle",
                 ),
@@ -508,7 +586,7 @@ fn label_markup(label: &crate::schematic::NetLabel) -> String {
                         "<path d=\"M {x} {y} v 10\" stroke=\"#2563eb\" stroke-width=\"1.5\"/>{}",
                         tag(x, y + 10, "")
                     ),
-                    x + 30,
+                    x + text_offset,
                     y + 15,
                     "middle",
                 ),
@@ -560,8 +638,15 @@ pub fn render_svg_with_background(schematic: &Schematic, white_background: bool)
     for crossing in &schematic.crossings {
         let (x, y) = px(crossing.point);
         svg.push_str(&format!(
-            "<g class=\"crossing\" data-crossing=\"{}\"><circle cx=\"{x}\" cy=\"{y}\" r=\"5\" fill=\"#fff\"/><path d=\"M {} {y} Q {x} {} {} {y}\" fill=\"none\" stroke=\"#2563eb\" stroke-width=\"2\"/></g>",
-            escape_xml(&crossing.id), x - 7, y - 8, x + 7
+            "<g class=\"crossing\" data-crossing=\"{}\"><line x1=\"{}\" y1=\"{y}\" x2=\"{}\" y2=\"{y}\" stroke=\"#ffffff\" stroke-width=\"4\"/><line x1=\"{x}\" y1=\"{}\" x2=\"{x}\" y2=\"{}\" stroke=\"#315f8a\" stroke-width=\"1.75\"/><path d=\"M {} {y} Q {x} {} {} {y}\" fill=\"none\" stroke=\"#315f8a\" stroke-width=\"1.75\" stroke-linecap=\"round\"/></g>",
+            escape_xml(&crossing.id),
+            x - 6,
+            x + 6,
+            y - 4,
+            y + 4,
+            x - 7,
+            y - 10,
+            x + 7
         ));
     }
     for junction in &schematic.junctions {

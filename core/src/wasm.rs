@@ -384,12 +384,16 @@ pub fn export_kessetsu_with_resources(
 ) -> Result<JsValue, JsValue> {
     let resources = decode_resources(resources)?;
     let format = ExportFormat::from_str(format).map_err(|error| JsValue::from_str(&error))?;
+    let needs_layout = !matches!(
+        format,
+        ExportFormat::Spice | ExportFormat::BomCsv | ExportFormat::HandoffJson
+    );
     let report = crate::compiler::compile_source_with_resources(
         input,
         CompileOptions {
             include_ast: false,
-            generate_spice: true,
-            generate_layout: true,
+            generate_spice: format == ExportFormat::Spice,
+            generate_layout: needs_layout,
             generate_kicad: false,
         },
         &resources,
